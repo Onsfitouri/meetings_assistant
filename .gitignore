@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# env files
+.env
+
+# build outputs
+dist/
+build/
+
+# logs
+*.log
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Python (worker_ia)
+__pycache__/
+*.pyc
+
+# coverage
+coverage/
+
+# temp
+.tmp
+.temp
