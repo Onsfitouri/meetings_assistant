@@ -32,13 +32,13 @@ export class WebhookService {
 
     const key = Records[0]?.s3?.object?.key;
 
-    if (!key?.endsWith('.mp4')) {
+    if (!key?.match(/\.(mp4|mp3|wav|m4a)$/i)) {
       this.logger.warn(`Not an MP4 file, ignored: ${key}`);
       return { received: true, message: 'Not an MP4, ignored' };
     }
 
     if (EventName === 's3:ObjectCreated:Put' ||
-      EventName === 's3:ObjectCreated:CompleteMultipartUpload') {
+      EventName === 's3:ObjectCreated:CompleteMultipartUpload' || EventName === 's3:ObjectCreated:Copy') {
 
       const sessionId = key.replace('.mp4', '');
       const minioUrl = `http://localhost:9000/recordings/${key}`;
@@ -49,6 +49,7 @@ export class WebhookService {
       const recording = await this.recordingsService.createFromWebhook(
         sessionId,
         minioUrl,
+        key,
       );
 
       this.logger.log(`Recording saved in DB: ${recording.id}`);

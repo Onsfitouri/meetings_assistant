@@ -50,4 +50,10 @@ export class Recording {
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  @Column({ nullable: true })
+  speakers: string;
+
+  @Column({ nullable: true })
+  diarization: string;
 }

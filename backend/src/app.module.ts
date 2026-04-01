@@ -7,6 +7,8 @@ import { AppService } from './app.service';
 import { WebhookModule } from './webhook/webhook.module';
 import { MeetingsModule } from './meetings/meetings.module';
 import { RecordingsModule } from './recordings/recordings.module';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -25,19 +27,26 @@ import { RecordingsModule } from './recordings/recordings.module';
       database: 'pfe_db',
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
-    }),
+      extra: { options: '-c client_encoding=UTF8' },
+}),
 
     // Redis + BullMQ
-    BullModule.forRoot({
-      redis: {
-        host: '172.22.113.200',
-        port: 6379,
-      },
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        redis: {
+          host: configService.get<string>('REDIS_HOST', 'localhost'),
+          port: configService.get<number>('REDIS_PORT', 6379),
+        },
+      }),
     }),
 
     WebhookModule,
     MeetingsModule,
     RecordingsModule,
+    AuthModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

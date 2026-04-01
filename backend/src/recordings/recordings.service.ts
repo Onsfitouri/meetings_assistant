@@ -22,7 +22,7 @@ export class RecordingsService {
         private semanticQueue: Queue,
     ) { }
 
-    async createFromWebhook(sessionId: string, minioUrl: string): Promise<Recording> {
+    async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string,): Promise<Recording> {
         // Sauvegarder en base
         const recording = this.recordingRepository.create({
             sessionId,
@@ -37,6 +37,7 @@ export class RecordingsService {
                 recordingId: recording.id,
                 sessionId,
                 minioUrl,
+                objectKey,
             });
             this.logger.log(`Recording ${recording.id} queued for transcription`);
         } catch (err) {
@@ -50,9 +51,11 @@ export class RecordingsService {
         await this.recordingRepository.update(id, { status });
     }
 
-    async updateTranscription(id: string, transcription: string): Promise<void> {
+    async updateTranscription(id: string, transcription: string, speakers?: string[], diarization?: any[]): Promise<void> {
         await this.recordingRepository.update(id, {
             transcription,
+            speakers: speakers ? JSON.stringify(speakers) : undefined,
+            diarization: diarization ? JSON.stringify(diarization) : undefined,
             status: RecordingStatus.TRANSCRIBED,
         });
 
@@ -75,6 +78,23 @@ export class RecordingsService {
             throw new NotFoundException(`Recording #${id} not found`);
         }
         return recording; // ✅ guaranteed to be Recording here
+    }
+
+    async updateSummary(id: string, summary: any): Promise<void> {
+        await this.recordingRepository.update(id, {
+            summary: JSON.stringify(summary),
+            status: RecordingStatus.COMPLETED,
+        });
+
+        console.log(`Summary saved for recording: ${id}`);
+    }
+
+    async updateSemantic(id: string, semantic: any): Promise<void> {
+        await this.recordingRepository.update(id, {
+            semanticAnalysis: JSON.stringify(semantic),
+        });
+
+        console.log(`Semantic analysis saved for recording: ${id}`);
     }
 
 }
