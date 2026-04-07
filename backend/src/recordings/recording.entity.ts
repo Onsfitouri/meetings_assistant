@@ -4,7 +4,10 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { Meeting } from '../meetings/meeting.entity';
 
 export enum RecordingStatus {
   UPLOADED = 'uploaded',
@@ -56,4 +59,8 @@ export class Recording {
 
   @Column({ nullable: true })
   diarization: string;
+
+  @ManyToOne(() => Meeting, (meeting) => meeting.recording, { nullable: true })
+  @JoinColumn({ name: 'meetingId' })
+  meeting: Meeting;
 }

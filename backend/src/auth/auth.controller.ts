@@ -1,12 +1,17 @@
-import { Controller, Post, Body, Get, UseGuards, Request } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, Res} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { UserRole } from '../users/role.enum';
-import { DepartmentType } from '../users/department.enum';
+import { AuthGuard } from '@nestjs/passport';
+import { Request ,Response } from 'express';
+
+interface RequestWithUser extends Request {
+  user: any;
+}
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService) { }
 
   @Post('register')
   register(@Body() body: {
@@ -14,7 +19,6 @@ export class AuthController {
     email: string;
     password: string;
     role?: UserRole;
-    department?: DepartmentType;
   }) {
     return this.authService.register(body);
   }
@@ -26,7 +30,21 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  getMe(@Request() req) {
+  getMe(@Req() req: RequestWithUser) {
     return req.user;
+  }
+
+  @Get('google')
+  @UseGuards(AuthGuard('google'))
+  async googleAuth() {
+    // Déclenche la redirection vers Google
+  }
+
+  @Get('google/callback')
+  @UseGuards(AuthGuard('google'))
+  async googleAuthRedirect(@Req() req: RequestWithUser, @Res() res: Response) {
+    const { access_token } = req.user;
+    return res.redirect(`http://localhost:3001/auth/callback?token=${access_token}`);
+
   }
 }

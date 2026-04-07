@@ -6,18 +6,20 @@ import { RolesGuard } from '../auth/roles.guard';
 import { UserRole } from '../users/role.enum';
 
 @Controller('recordings')
-@UseGuards(JwtAuthGuard, RolesGuard)
+//@UseGuards(JwtAuthGuard, RolesGuard)
 export class RecordingsController {
   constructor(private readonly recordingsService: RecordingsService) { }
-
+  
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
   @Get()
-  @Roles(UserRole.ADMIN, UserRole.HR_EMPLOYEE, UserRole.TECHNICAL_EMPLOYEE)
   findAll() {
     return this.recordingsService.findAll();
   }
-
+  
+  @UseGuards(JwtAuthGuard, RolesGuard) // On applique la protection ici
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
   @Get(':id')
-  @Roles(UserRole.ADMIN, UserRole.HR_EMPLOYEE, UserRole.TECHNICAL_EMPLOYEE)
   findOne(@Param('id') id: string) {
     return this.recordingsService.findOne(id);
   }

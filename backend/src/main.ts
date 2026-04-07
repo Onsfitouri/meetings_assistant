@@ -11,6 +11,7 @@ async function bootstrap() {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     next();
   });
+  app.enableCors();
   await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap();

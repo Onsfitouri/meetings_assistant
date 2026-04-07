@@ -1,7 +1,8 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Exclude } from 'class-transformer';
 import { UserRole } from './role.enum';
-import { DepartmentType } from './department.enum';
+import { Department} from '../departments/department.entity';
+import { Team } from '../teams/team.entity';
 
 @Entity('users')
 export class User {
@@ -18,12 +19,28 @@ export class User {
   @Column({ nullable: true })
   password: string;
 
-  @Column({ type: 'enum', enum: UserRole, default: UserRole.HR_EMPLOYEE })
+  @Column({ type: 'enum', enum: UserRole, default: UserRole.EMPLOYEE })
   role: UserRole;
 
-  @Column({ type: 'enum', enum: DepartmentType, nullable: true })
-  department: DepartmentType;
+  @Column({ nullable: true })
+  jobTitle: string; 
 
+  @ManyToOne(() => Department, { eager: true })
+  @JoinColumn()
+  department: Department;
+
+  @ManyToOne(() => Team, { nullable: true, eager: true })
+  @JoinColumn()
+  team: Team;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'created_by' })
+  createdBy: User;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'updated_by' })
+  updatedBy: User;
+  
   @Column({ nullable: true })
   googleId: string;
 
@@ -39,3 +56,4 @@ export class User {
   @UpdateDateColumn()
   updatedAt: Date;
 }
+

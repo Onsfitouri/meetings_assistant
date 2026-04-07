@@ -2,21 +2,19 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../users/role.enum';
-import { DepartmentType } from '../users/department.enum';
 
 @Injectable()
 export class AuthService {
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
-  ) {}
+  ) { }
 
   async register(data: {
     name: string;
     email: string;
     password: string;
     role?: UserRole;
-    department?: DepartmentType;
   }) {
     const user = await this.usersService.create(data);
     return this.generateToken(user);
@@ -42,5 +40,36 @@ export class AuthService {
         department: user.department,
       },
     };
+  }
+
+async validateOAuthLogin(profile: any): Promise<any> {
+    const { googleId, email, firstName, lastName, picture } = profile;
+
+    // 1. Chercher par Google ID
+    let user = await this.usersService.findByGoogleId(googleId);
+    if (user) {
+      return this.generateToken(user); // On utilise generateToken, pas login
+    }
+
+    // 2. Chercher par Email (pour lier les comptes)
+    user = await this.usersService.findByEmail(email);
+    if (user) {
+      user.googleId = googleId;
+      user.avatar = picture;
+      await this.usersService.update(user.id, { googleId, avatar: picture });
+      return this.generateToken(user);
+    }
+
+    // 3. Créer un nouvel utilisateur
+    const newUser = await this.usersService.create({
+      name: `${firstName} ${lastName}`,
+      email: email,
+      googleId: googleId,
+      avatar: picture,
+      role: UserRole.EMPLOYEE,
+      password: '', // Mot de passe vide pour OAuth
+    });
+
+    return this.generateToken(newUser);
   }
 }

@@ -22,12 +22,13 @@ export class RecordingsService {
         private semanticQueue: Queue,
     ) { }
 
-    async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string,): Promise<Recording> {
+    async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string,meetingId?: string): Promise<Recording> {
         // Sauvegarder en base
         const recording = this.recordingRepository.create({
             sessionId,
             minioUrl,
             status: RecordingStatus.UPLOADED,
+            meeting: meetingId ? { id: meetingId } : undefined
         });
         await this.recordingRepository.save(recording);
 
