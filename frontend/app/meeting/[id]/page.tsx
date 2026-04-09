@@ -1,6 +1,4 @@
-// frontend/app/meeting/[id]/page.tsx
 'use client';
-
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -8,7 +6,7 @@ import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
-  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel
+  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play
 } from 'lucide-react';
 
 // Import dynamique Jitsi
@@ -24,13 +22,14 @@ interface Meeting {
   jitsiRoomName: string;
   createdAt: string;
   recording?: {
+    id: string;
     duration: number;
     transcription: string;
     summary: string;
     speakers: string;
     status: string;
     semanticAnalysis: string; 
-    diarization: string;  
+    diarization: string;
   } | null;
 }
 
@@ -41,6 +40,7 @@ export default function MeetingPage() {
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'transcription' | 'synthese' | 'actions'>('synthese');
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchMeeting = () => {
@@ -59,6 +59,20 @@ export default function MeetingPage() {
     }, 5000);
     return () => clearInterval(interval);
   }, [id, user, meeting?.status]);
+
+  useEffect(() => {
+    const fetchStreamUrl = async () => {
+      if (meeting?.recording?.id) {
+        try {
+          const res = await api.get(`/recordings/${meeting.recording.id}/stream`);
+          setStreamUrl(res.data.url);
+        } catch (error) {
+          console.error("Erreur récupération URL stream", error);
+        }
+      }
+    };
+    fetchStreamUrl();
+  }, [meeting?.recording?.id]);
 
   // Helpers
   const formatDuration = (seconds: number | undefined) => {
@@ -155,6 +169,22 @@ export default function MeetingPage() {
                 }}
              />
           </div>
+        )}
+        {meeting.recording && streamUrl && (
+        <div className="mb-6 bg-gray-900 rounded-xl overflow-hidden shadow-lg border border-gray-800">
+          <div className="p-2 bg-gray-800 flex items-center gap-2 text-white text-xs">
+              <Play className="w-4 h-4 text-blue-400"/>
+              <span>Lecture de l'enregistrement</span>
+              <span className="ml-auto text-gray-400">{formatDuration(meeting.recording.duration)}</span>
+          </div>
+          <video 
+            controls 
+            className="w-full max-h-[450px] bg-black"
+            src={streamUrl} // ON UTILISE L'URL SIGNÉE ICI
+          >
+            Votre navigateur ne supporte pas la lecture.
+          </video>
+        </div>
         )}
 
         {/* Affichage des résultats (Si processed) */}

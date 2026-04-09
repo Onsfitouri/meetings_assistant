@@ -1,0 +1,170 @@
+'use client';
+
+import { useState, useRef } from 'react';
+import { X, Video, Upload, Link as LinkIcon, Loader2 } from 'lucide-react';
+import api from '@/lib/api';
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: (meetingId: string) => void;
+}
+
+export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props) {
+  const [activeTab, setActiveTab] = useState<'jitsi' | 'upload' | 'link'>('jitsi');
+  const [isLoading, setIsLoading] = useState(false);
+  
+  // Form states
+  const [title, setTitle] = useState('');
+  const [meetingLink, setMeetingLink] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
+
+  const handleCreateJitsi = async () => {
+    if (!title) return alert('Veuillez entrer un titre');
+    setIsLoading(true);
+    try {
+      const res = await api.post('/meetings', { title, platform: 'jitsi' });
+      onSuccess(res.data.id);
+    } catch (e) { console.error(e); alert('Erreur création Jitsi'); } 
+    finally { setIsLoading(false); }
+  };
+
+  const handleJoinViaLink = async () => {
+    if (!meetingLink) return alert('Veuillez entrer un lien');
+    
+    // Extraction du nom de salle depuis l'URL (ex: https://meet.local/roomName -> roomName)
+    // Note: Pour les liens Zoom/Teams, il faudra une logique plus complexe plus tard
+    try {
+        const url = new URL(meetingLink);
+        const roomName = url.pathname.substring(1); // retire le premier /
+        
+        if (!roomName) throw new Error("Format d'URL invalide");
+        
+        setIsLoading(true);
+        const res = await api.post('/meetings', { 
+            title: `Réunion externe: ${roomName}`, 
+            jitsiRoomName: roomName, // On force le nom pour qu'il corresponde
+            platform: 'jitsi' 
+        });
+        onSuccess(res.data.id);
+    } catch (e) {
+        alert("Format de lien invalide ou non supporté");
+    } finally { setIsLoading(false); }
+  };
+
+  const handleFileUpload = async () => {
+    if (!file || !title) return alert('Veuillez ajouter un titre et un fichier');
+    
+    setIsLoading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('title', title);
+
+    try {
+        // Endpoint à créer côté Backend (étape suivante)
+        const res = await api.post('/meetings/upload', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        onSuccess(res.data.id);
+    } catch (e) {
+        console.error(e);
+        alert("Erreur lors de l'import");
+    } finally {
+        setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+        {/* Header */}
+        <div className="p-6 border-b flex justify-between items-center">
+          <h2 className="text-xl font-bold text-gray-800">Nouvelle Réunion</h2>
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full">
+            <X className="w-5 h-5"/>
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex border-b">
+            <button onClick={() => setActiveTab('jitsi')} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 ${activeTab === 'jitsi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
+                <Video className="w-4 h-4"/> Jitsi (En direct)
+            </button>
+            <button onClick={() => setActiveTab('upload')} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 ${activeTab === 'upload' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
+                <Upload className="w-4 h-4"/> Importer
+            </button>
+            <button onClick={() => setActiveTab('link')} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 ${activeTab === 'link' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
+                <LinkIcon className="w-4 h-4"/> Via Lien
+            </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 min-h-[250px]">
+            
+            {/* TAB: Jitsi */}
+            {activeTab === 'jitsi' && (
+                <div className="space-y-4">
+                    <p className="text-sm text-gray-500">Créez une réunion instantanée sur votre serveur Jitsi local.</p>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Titre de la réunion</label>
+                        <input 
+                            type="text" 
+                            value={title} 
+                            onChange={(e) => setTitle(e.target.value)} 
+                            placeholder="Ex: Revue de Sprint #14"
+                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none"
+                        />
+                    </div>
+                    <button onClick={handleCreateJitsi} disabled={isLoading} className="w-full py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2">
+                        {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : 'Démarrer la réunion'}
+                    </button>
+                </div>
+            )}
+
+            {/* TAB: Upload */}
+            {activeTab === 'upload' && (
+                <div className="space-y-4">
+                    <p className="text-sm text-gray-500">Importez un fichier audio ou vidéo depuis votre ordinateur pour l'analyser.</p>
+                    <div className="border-2 border-dashed rounded-lg p-6 text-center hover:border-blue-400 transition cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                        <Upload className="w-8 h-8 mx-auto text-gray-400 mb-2"/>
+                        <p className="text-sm text-gray-600">{file ? file.name : "Cliquez pour sélectionner un fichier (MP3, MP4, WAV)"}</p>
+                        <input ref={fileInputRef} type="file" accept=".mp3,.mp4,.wav,.m4a" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Titre</label>
+                        <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full border rounded-lg p-2.5" placeholder="Ex: Enregistrement Client XYZ"/>
+                    </div>
+                    <button onClick={handleFileUpload} disabled={isLoading || !file} className="w-full py-2.5 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 disabled:opacity-50 flex items-center justify-center gap-2">
+                        {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : 'Analyser le fichier'}
+                    </button>
+                </div>
+            )}
+
+            {/* TAB: Link */}
+            {activeTab === 'link' && (
+                <div className="space-y-4">
+                    <p className="text-sm text-gray-500">Rejoignez une réunion existante via son lien URL (Jitsi pour l'instant).</p>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Lien de la réunion</label>
+                        <input 
+                            type="url" 
+                            value={meetingLink} 
+                            onChange={(e) => setMeetingLink(e.target.value)} 
+                            placeholder="https://meet.local:8443/ma-reunion"
+                            className="w-full border rounded-lg p-2.5"
+                        />
+                    </div>
+                    <button onClick={handleJoinViaLink} disabled={isLoading} className="w-full py-2.5 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2">
+                        {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : 'Rejoindre la réunion'}
+                    </button>
+                </div>
+            )}
+        </div>
+      </div>
+    </div>
+  );
+}

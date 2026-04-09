@@ -15,6 +15,7 @@ interface Meeting {
   createdAt: string;
   team?: { name: string } | null;
   recording?: {
+    id: string;
     duration: number;
     speakers: string; // JSON string
   } | null;
