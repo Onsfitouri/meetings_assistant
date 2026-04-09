@@ -7,7 +7,6 @@ import { Recording } from '../recordings/recording.entity';
 export enum MeetingStatus {
   SCHEDULED = 'scheduled',   // Planifiée
   IN_PROGRESS = 'in_progress', // En cours
-  COMPLETED = 'completed',   // Terminée (enregistrement en cours de traitement)
   PROCESSED = 'processed',   // Terminée et analyse IA disponible
   CANCELLED = 'cancelled'    // Annulée
 }
