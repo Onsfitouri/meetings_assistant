@@ -4,6 +4,8 @@ import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { Recording, RecordingStatus } from './recording.entity';
+import { Meeting } from '../meetings/meeting.entity';
+import { MeetingStatus } from '../meetings/meeting.entity';
 
 @Injectable()
 export class RecordingsService {
@@ -88,6 +90,22 @@ export class RecordingsService {
         });
 
         console.log(`Summary saved for recording: ${id}`);
+        // On récupère l'enregistrement pour trouver l'ID de la réunion liée
+        const recording = await this.recordingRepository.findOne({ 
+            where: { id },
+            relations: ['meeting'] // On charge la relation
+        });
+
+        if (recording?.meeting) {
+            // On récupère un repository pour la Meeting (sans injecter tout le service pour éviter les boucles)
+            const meetingRepo = this.recordingRepository.manager.getRepository(Meeting);
+            
+            await meetingRepo.update(recording.meeting.id, { 
+            status: MeetingStatus.PROCESSED 
+            });
+            
+            this.logger.log(`Meeting ${recording.meeting.id} status updated to PROCESSED`);
+        }
     }
 
     async updateSemantic(id: string, semantic: any): Promise<void> {
