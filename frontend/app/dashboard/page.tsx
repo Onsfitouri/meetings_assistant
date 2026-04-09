@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import CreateMeetingModal from '@/components/CreateMeetingModal';
 import api from '@/lib/api';
 import Link from 'next/link';
 import { 
@@ -11,7 +12,8 @@ import {
   TrendingUp, 
   Video, 
   ArrowRight,
-  AlertCircle
+  AlertCircle,
+  PlusCircle
 } from 'lucide-react';
 
 interface Meeting {
@@ -28,15 +30,13 @@ export default function DashboardPage() {
   const router = useRouter();
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [stats, setStats] = useState({ total: 0, completed: 0, upcoming: 0 });
+  const [isModalOpen, setIsModalOpen] = useState(false);
   
-  const handleCreateMeeting = async () => {
-    try {
-      const res = await api.post('/meetings', { title: `Réunion du ${new Date().toLocaleDateString()}` });
-      router.push(`/meeting/${res.data.id}`); // Rediriger vers la page de la réunion
-    } catch (error) {
-      console.error("Erreur création réunion", error);
-    }
-    };
+  const handleMeetingCreated = (meetingId: string) => {
+    setIsModalOpen(false);
+    router.push(`/meeting/${meetingId}`);
+  };
+  
   useEffect(() => {
     if (user) {
       api.get('/meetings')
@@ -68,10 +68,10 @@ export default function DashboardPage() {
           <p className="text-gray-500 mt-1">Vue d'ensemble de vos réunions et activités</p>
       </div>
       <button 
-        onClick={handleCreateMeeting}
+        onClick={() => setIsModalOpen(true)} // Ouvre le modal au lieu de créer direct
         className="px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition flex items-center gap-2"
       >
-        <Video className="w-5 h-5" />
+        <PlusCircle className="w-5 h-5" />
         Nouvelle Réunion
       </button>
   </div>
@@ -225,6 +225,11 @@ export default function DashboardPage() {
         </div>
 
       </div>
+      <CreateMeetingModal 
+            isOpen={isModalOpen} 
+            onClose={() => setIsModalOpen(false)} 
+            onSuccess={handleMeetingCreated}
+        />
     </div>
   );
 }
