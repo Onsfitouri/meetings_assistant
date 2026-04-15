@@ -20,11 +20,11 @@ import { UsersModule } from './users/users.module';
     // PostgreSQL
     TypeOrmModule.forRoot({
       type: 'postgres',
-      host: 'localhost',
+      host: process.env.DB_HOST || 'localhost',
       port: 5432,
-      username: 'postgres',
-      password: 'root12',
-      database: 'pfe_db',
+      username: process.env.DB_USERNAME || 'postgres',
+      password: process.env.DB_PASSWORD || 'root12',
+      database: process.env.DB_NAME || 'pfe_db',
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
       extra: { options: '-c client_encoding=UTF8' },

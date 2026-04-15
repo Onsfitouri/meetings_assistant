@@ -59,8 +59,9 @@ export class MeetingsService {
         // Vérification des droits d'accès
         const isAdmin = user.role === UserRole.ADMIN;
         const isTeamMember = user.team && meeting.team && user.team.id === meeting.team.id;
+        const isOrganizer = meeting.organizer && meeting.organizer.id === user.id;
 
-        if (!isAdmin && !isTeamMember) {
+        if (!isAdmin && !isTeamMember && !isOrganizer) {
             throw new ForbiddenException('Vous n\'avez pas accès à cette réunion');
         }
 

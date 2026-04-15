@@ -47,7 +47,14 @@ export default function MeetingPage() {
       if (user && id) {
         api.get(`/meetings/${id}`)
           .then(res => setMeeting(res.data))
-          .catch(err => console.error(err))
+          .catch(err => {
+             console.error(err);
+             // Si erreur 403 ou 404, on pourrait rediriger ou afficher un message clair
+             if (err.response?.status === 403) {
+                 alert("Accès refusé : Vous n'êtes pas autorisé à voir cette réunion.");
+                 router.push('/dashboard');
+             }
+          })
           .finally(() => setIsLoading(false));
       }
     };
