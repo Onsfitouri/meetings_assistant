@@ -1,0 +1,47 @@
+services:
+  # 1. Backend
+  backend:
+    build: ./backend
+    container_name: pfe-backend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: 
+       - .env
+    networks:
+      - meet.jitsi
+
+  # 2. Frontend
+  frontend:
+    build: ./frontend
+    container_name: pfe-frontend
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:3000
+    depends_on:
+      - backend
+    networks:
+      - meet.jitsi
+
+  # 3. AI Worker
+  ai-worker:
+    build: ./ai_workers
+    container_name: pfe-ai
+    restart: unless-stopped
+    env_file: 
+      - .env  
+    volumes:
+      # IMPORTANT : Permet de réutiliser les modèles IA déjà téléchargés sur votre PC
+      - ~/.cache/huggingface:/root/.cache/huggingface
+      - ~/.cache/whisper:/root/.cache/whisper
+    depends_on:
+      - backend
+    networks:
+      - meet.jitsi
+
+networks:
+  meet.jitsi:
+    external: true
+    name: jitsi-pfe_meet.jitsi

@@ -4,7 +4,7 @@ import json
 import time
 import tempfile
 import requests
-import whisper
+#import whisper
 import torch
 import soundfile as sf
 import numpy as np
@@ -14,7 +14,7 @@ from pyannote.audio import Pipeline
 from redis import Redis
 from minio import Minio
 from dotenv import load_dotenv
-import torchaudio
+#import torchaudio
 
 
 sys.stdout.reconfigure(encoding='utf-8')
