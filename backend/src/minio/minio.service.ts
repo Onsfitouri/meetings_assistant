@@ -19,15 +19,19 @@ export class MinioService {
   }
 
   /**
-   * Génère une URL signée valide pendant 1 heure (3600 secondes)
+   * Génère une URL signée valide pendant 4 heures
    */
   async getPresignedUrl(objectName: string): Promise<string> {
-    return this.minioClient.presignedGetObject(
+    // On utilise directement await (Promise) sans callback
+    const url = await this.minioClient.presignedGetObject(
       this.bucketName,
       objectName,
-      3600, // Expiration en secondes
+      14400 // Expiration en secondes
     );
-  }
+
+    // Remplacement pour le navigateur
+    return url.replace('jitsi-pfe-minio-1', 'localhost');
+}
 
   /**
    * Extrait le nom du fichier (objectName) depuis une URL MinIO complète
