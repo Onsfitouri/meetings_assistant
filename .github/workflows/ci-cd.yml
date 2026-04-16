@@ -48,14 +48,42 @@ jobs:
     - name: Deploy Application
       run: |
         echo "Starting deployment on local server..."
-        
-        # 1. Définir le tag (main ou dev) basé sur la branche
+
+        # 1. Définition des variables non sensibles
         IMAGE_TAG=${{ github.ref_name }}
         DOCKER_USER=${{ secrets.DOCKER_USERNAME }}
         
-        # 2. Créer un fichier .env pour le déploiement (écrase le .env local temporairement pour le pull)
-        echo "DOCKER_USERNAME=${DOCKER_USER}" > .env.deploy
-        echo "IMAGE_TAG=${IMAGE_TAG}" >> .env.deploy
+        # 2. Création du fichier .env sécurisé
+        # On écrit le fichier ligne par ligne en injectant les secrets
+        {
+          echo "DOCKER_USERNAME=${DOCKER_USER}"
+          echo "IMAGE_TAG=${IMAGE_TAG}"
+          
+          # --- Configuration Base de données & Redis (Valeurs fixes pour ce PFE) ---
+          echo "DB_HOST=jitsi-pfe-postgres-1"
+          echo "DB_PORT=5432"
+          echo "DB_USERNAME=postgres"
+          echo "DB_NAME=pfe_db"
+          echo "REDIS_HOST=jitsi-pfe-redis-1"
+          echo "REDIS_PORT=6379"
+          echo "MINIO_ENDPOINT=jitsi-pfe-minio-1"
+          echo "MINIO_PORT=9000"
+          echo "MINIO_ACCESS_KEY=minioadmin"
+          echo "MINIO_SECRET_KEY=minioadmin123"
+          echo "MINIO_BUCKET=recordings"
+          echo "NESTJS_API_URL=http://backend:3000"
+          echo "GROQ_MODEL=llama-3.3-70b-versatile"
+          
+          # --- Secrets Injectés (Masqués dans les logs) ---
+          echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}"
+          echo "JWT_SECRET=${{ secrets.JWT_SECRET }}"
+          echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}"
+          echo "HF_TOKEN=${{ secrets.HF_TOKEN }}"
+          echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}"
+          echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}"
+          echo "GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback"
+          
+        } > .env
         
         # 3. Pull des nouvelles images
         sudo docker compose -f docker-compose.app.yml --env-file .env.deploy pull
