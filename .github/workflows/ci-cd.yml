@@ -25,9 +25,6 @@ jobs:
         context: ./backend
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:${{ github.ref_name }}
-        # ACTIVE LE CACHE (Stocke le cache dans l'image sur Docker Hub)
-        cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-backend:cache
-        cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-backend:cache,mode=max
 
     # --- Frontend ---
     - name: Build and push Frontend
@@ -36,9 +33,7 @@ jobs:
         context: ./frontend
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:${{ github.ref_name }}
-        cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-frontend:cache
-        cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-frontend:cache,mode=max
-
+       
     # --- AI Worker ---
     - name: Build and push AI Worker
       uses: docker/build-push-action@v4
@@ -46,8 +41,7 @@ jobs:
         context: ./ai_workers
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:${{ github.ref_name }}
-        cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:cache
-        cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:cache,mode=max
+        
 
     # --- CD : Déploiement ---
     
