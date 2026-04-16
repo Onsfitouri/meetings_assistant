@@ -49,48 +49,42 @@ jobs:
       run: |
         echo "Starting deployment on local server..."
 
-        # 1. Définition des variables non sensibles
+        # 1. Définir les variables dynamiques
         IMAGE_TAG=${{ github.ref_name }}
         DOCKER_USER=${{ secrets.DOCKER_USERNAME }}
         
-        # 2. Création du fichier .env sécurisé
-        # On écrit le fichier ligne par ligne en injectant les secrets
-        {
-          echo "DOCKER_USERNAME=${DOCKER_USER}"
-          echo "IMAGE_TAG=${IMAGE_TAG}"
-          
-          # --- Configuration Base de données & Redis (Valeurs fixes pour ce PFE) ---
-          echo "DB_HOST=jitsi-pfe-postgres-1"
-          echo "DB_PORT=5432"
-          echo "DB_USERNAME=postgres"
-          echo "DB_NAME=pfe_db"
-          echo "REDIS_HOST=jitsi-pfe-redis-1"
-          echo "REDIS_PORT=6379"
-          echo "MINIO_ENDPOINT=jitsi-pfe-minio-1"
-          echo "MINIO_PORT=9000"
-          echo "MINIO_ACCESS_KEY=minioadmin"
-          echo "MINIO_SECRET_KEY=minioadmin123"
-          echo "MINIO_BUCKET=recordings"
-          echo "NESTJS_API_URL=http://backend:3000"
-          echo "GROQ_MODEL=llama-3.3-70b-versatile"
-          
-          # --- Secrets Injectés (Masqués dans les logs) ---
-          echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}"
-          echo "JWT_SECRET=${{ secrets.JWT_SECRET }}"
-          echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}"
-          echo "HF_TOKEN=${{ secrets.HF_TOKEN }}"
-          echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}"
-          echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}"
-          echo "GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback"
-          
-        } > .env
+        # 2. Création du fichier .env (Docker Compose le lit automatiquement)
+        # On écrase le fichier .env existant s'il y en a un
+        echo "DOCKER_USERNAME=${DOCKER_USER}" > .env
+        echo "IMAGE_TAG=${IMAGE_TAG}" >> .env
         
-        # 3. Pull des nouvelles images
-        sudo docker compose -f docker-compose.app.yml --env-file .env.deploy pull
+        # 3. Ajout des variables de configuration (Non sensibles)
+        echo "DB_HOST=jitsi-pfe-postgres-1" >> .env
+        echo "DB_PORT=5432" >> .env
+        echo "DB_USERNAME=postgres" >> .env
+        echo "DB_NAME=pfe_db" >> .env
+        echo "REDIS_HOST=jitsi-pfe-redis-1" >> .env
+        echo "REDIS_PORT=6379" >> .env
+        echo "MINIO_ENDPOINT=jitsi-pfe-minio-1" >> .env
+        echo "MINIO_PORT=9000" >> .env
+        echo "MINIO_ACCESS_KEY=minioadmin" >> .env
+        echo "MINIO_SECRET_KEY=minioadmin123" >> .env
+        echo "MINIO_BUCKET=recordings" >> .env
+        echo "NESTJS_API_URL=http://backend:3000" >> .env
+        echo "GROQ_MODEL=llama-3.3-70b-versatile" >> .env
         
-        # 4. Relancer les conteneurs avec le bon tag
-        # --no-build est vital : on force à utiliser l'image pullée
-        sudo docker compose -f docker-compose.app.yml --env-file .env.deploy up -d --no-build
+        # 4. Ajout des Secrets (Sensibles)
+        echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
+        echo "JWT_SECRET=${{ secrets.JWT_SECRET }}" >> .env
+        echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}" >> .env
+        echo "HF_TOKEN=${{ secrets.HF_TOKEN }}" >> .env
+        echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
+        echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> .env
+        echo "GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback" >> .env
         
-        # 5. Nettoyage
+        # 5. Déploiement (On retire --env-file car .env est lu par défaut)
+        sudo docker compose -f docker-compose.app.yml pull
+        sudo docker compose -f docker-compose.app.yml up -d --no-build
+        
+        # 6. Nettoyage
         sudo docker image prune -f
