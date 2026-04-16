@@ -1,7 +1,7 @@
 services:
   # 1. Backend
   backend:
-    build: ./backend
+    image: ${DOCKER_USERNAME}/pfe-backend:${IMAGE_TAG}
     container_name: pfe-backend
     restart: unless-stopped
     ports:
@@ -13,7 +13,7 @@ services:
 
   # 2. Frontend
   frontend:
-    build: ./frontend
+    image: ${DOCKER_USERNAME}/pfe-frontend:${IMAGE_TAG}
     container_name: pfe-frontend
     restart: unless-stopped
     ports:
@@ -27,7 +27,7 @@ services:
 
   # 3. AI Worker
   ai-worker:
-    build: ./ai_workers
+    image: ${DOCKER_USERNAME}/pfe-ai-worker:${IMAGE_TAG}
     container_name: pfe-ai
     restart: unless-stopped
     env_file: 

@@ -11,11 +11,6 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
-      
-    - name: Debug Secrets
-      run: |
-        echo "User is set: ${{ secrets.DOCKER_USERNAME != '' }}"
-        echo "Pass is set: ${{ secrets.DOCKER_PASSWORD != '' }}"
 
     - name: Login to Docker Hub
       uses: docker/login-action@v2
@@ -23,19 +18,16 @@ jobs:
         username: ${{ secrets.DOCKER_USERNAME }}
         password: ${{ secrets.DOCKER_PASSWORD }}
 
-    - name: Login to Docker Hub
-      uses: docker/login-action@v2
-      with:
-        username: ${{ secrets.DOCKER_USERNAME }}
-        password: ${{ secrets.DOCKER_PASSWORD }}
-
-    # --- Backend ---
+    # --- CI : Build & Push AVEC CACHE ---
     - name: Build and push Backend
       uses: docker/build-push-action@v4
       with:
         context: ./backend
         push: true
-        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:latest
+        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:${{ github.ref_name }}
+        # ACTIVE LE CACHE (Stocke le cache dans l'image sur Docker Hub)
+        cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-backend:cache
+        cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-backend:cache,mode=max
 
     # --- Frontend ---
     - name: Build and push Frontend
@@ -43,7 +35,9 @@ jobs:
       with:
         context: ./frontend
         push: true
-        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:latest
+        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:${{ github.ref_name }}
+        cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-frontend:cache
+        cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-frontend:cache,mode=max
 
     # --- AI Worker ---
     - name: Build and push AI Worker
@@ -51,4 +45,30 @@ jobs:
       with:
         context: ./ai_workers
         push: true
-        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:latest
+        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:${{ github.ref_name }}
+        cache-from: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:cache
+        cache-to: type=registry,ref=${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:cache,mode=max
+
+    # --- CD : Déploiement ---
+    
+    - name: Deploy Application
+      run: |
+        echo "Starting deployment on local server..."
+        
+        # 1. Définir le tag (main ou dev) basé sur la branche
+        IMAGE_TAG=${{ github.ref_name }}
+        DOCKER_USER=${{ secrets.DOCKER_USERNAME }}
+        
+        # 2. Créer un fichier .env pour le déploiement (écrase le .env local temporairement pour le pull)
+        echo "DOCKER_USERNAME=${DOCKER_USER}" > .env.deploy
+        echo "IMAGE_TAG=${IMAGE_TAG}" >> .env.deploy
+        
+        # 3. Pull des nouvelles images
+        sudo docker compose -f docker-compose.app.yml --env-file .env.deploy pull
+        
+        # 4. Relancer les conteneurs avec le bon tag
+        # --no-build est vital : on force à utiliser l'image pullée
+        sudo docker compose -f docker-compose.app.yml --env-file .env.deploy up -d --no-build
+        
+        # 5. Nettoyage
+        sudo docker image prune -f
