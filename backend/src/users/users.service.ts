@@ -65,11 +65,34 @@ export class UsersService {
   return this.userRepository.findOne({ where: { googleId } });
   }
 
-  async update(id: string, data: Partial<User>): Promise<User> {
-  if (data.password) {
-    data.password = await bcrypt.hash(data.password, 10);
+  async update(id: string, data: Partial<User> & { departmentId?: string; teamId?: string }): Promise<User> {
+    const user = await this.findById(id);
+
+    // 1. Gestion du mot de passe
+    if (data.password) {
+      data.password = await bcrypt.hash(data.password, 10);
+    }
+
+    // 2. Gestion des relations
+    const { departmentId, teamId, ...simpleData } = data;
+
+    // Mise à jour des champs simples
+    Object.assign(user, simpleData);
+
+    // Mise à jour des relations
+    // On utilise 'as any' pour éviter l'erreur de type strict entre l'objet partiel et l'entité
+    if (departmentId !== undefined) {
+      user.department = departmentId ? { id: departmentId } as any : null;
+    }
+    if (teamId !== undefined) {
+      user.team = teamId ? { id: teamId } as any : null;
+    }
+
+    return this.userRepository.save(user);
   }
-  await this.userRepository.update(id, data);
-  return this.findById(id);
-  }
+  
+  async remove(id: string): Promise<void> {
+    const user = await this.findById(id);
+    await this.userRepository.remove(user);
+  }   
 }

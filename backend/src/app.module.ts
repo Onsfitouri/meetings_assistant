@@ -9,6 +9,9 @@ import { MeetingsModule } from './meetings/meetings.module';
 import { RecordingsModule } from './recordings/recordings.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
+import { DepartmentsModule } from './departments/departments.module';
+import { TeamsModule } from './teams/teams.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
@@ -47,6 +50,9 @@ import { UsersModule } from './users/users.module';
     RecordingsModule,
     AuthModule,
     UsersModule,
+    DepartmentsModule,
+    TeamsModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

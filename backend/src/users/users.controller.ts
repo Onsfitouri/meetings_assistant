@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, Post, Body, Patch, Delete } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -21,4 +21,36 @@ export class UsersController {
   findOne(@Param('id') id: string) {
     return this.usersService.findById(id);
   }
+
+  @Post()
+  @Roles(UserRole.ADMIN)
+  create(@Body() body: { 
+    name: string; 
+    email: string; 
+    password: string; 
+    role: UserRole;
+    departmentId?: string;
+    teamId?: string;
+  }) {
+    return this.usersService.create(body);
+  }
+
+  @Patch(':id')
+  @Roles(UserRole.ADMIN)
+  update(@Param('id') id: string, @Body() body: { 
+    name?: string; 
+    email?: string; 
+    role?: UserRole;
+    departmentId?: string;
+    teamId?: string;
+    password?: string; // Optionnel : si l'admin veut reset le mdp
+  }) {
+    return this.usersService.update(id, body);
+  }
+  @Delete(':id')
+  @Roles(UserRole.ADMIN)
+  remove(@Param('id') id: string) {
+    return this.usersService.remove(id);
+  }
 }
+
