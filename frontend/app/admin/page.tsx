@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { UserRole } from '@/lib/types';
 
 export default function AdminDashboard() {
-  const [stats, setStats] = useState({ users: 0, teams: 0, depts: 0 , meetings: 0, settings: 0});
+  const [stats, setStats] = useState({ users: 0, teams: 0, depts: 0 , meetings: 0, settings: 0, clients: 0});
 
   useEffect(() => {
     // Nos routes findAll sont accessibles aux ADMINs
@@ -15,6 +15,7 @@ export default function AdminDashboard() {
     api.get('/teams').then(res => setStats(s => ({ ...s, teams: res.data.length }))).catch(e => console.error(e));
     api.get('/meetings').then(res => setStats(s => ({ ...s, meetings: res.data.length }))).catch(e => console.error(e));
     api.get('/settings').then(res => setStats(s => ({ ...s, settings: res.data.length }))).catch(e => console.error(e));
+    api.get('/clients').then(res => setStats(s => ({ ...s, clients: res.data.length }))).catch(e => console.error(e));
   }, []);
 
   return (
@@ -43,6 +44,13 @@ export default function AdminDashboard() {
           <p className="text-3xl font-bold text-gray-800">{stats.teams}</p>
           <Link href="/admin/teams" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
             Gérer les équipes →
+          </Link>
+        </div>
+        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+          <h3 className="text-gray-500 text-sm font-medium">Clients</h3>
+          <p className="text-3xl font-bold text-gray-800">{stats.clients}</p>
+          <Link href="/admin/clients" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
+            Gérer les clients →
           </Link>
         </div>
         <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">

@@ -19,9 +19,15 @@ interface Option {
   name: string;
 }
 
+interface TeamOption extends Option {
+  clientId?: string;
+  departmentId?: string;
+}
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [clients, setClients] = useState<Option[]>([]);
   
   // State pour le Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -29,14 +35,15 @@ export default function AdminUsersPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null); // ID de l'user en cours d'édition
   
   const [departments, setDepartments] = useState<Option[]>([]);
-  const [teams, setTeams] = useState<Option[]>([]);
+  const [teams, setTeams] = useState<TeamOption[]>([]);
   
   // State du formulaire
   const [formData, setFormData] = useState({
     name: '', email: '', password: '', role: UserRole.EMPLOYEE,
-    departmentId: '', teamId: ''
+    teamId: ''
   });
 
+  
   useEffect(() => {
     fetchUsers();
     fetchOptions();
@@ -52,12 +59,14 @@ export default function AdminUsersPage() {
 
   const fetchOptions = async () => {
     try {
-      const [deptRes, teamRes] = await Promise.all([
+      const [deptRes, teamRes, clientRes] = await Promise.all([
         api.get('/departments'),
-        api.get('/teams')
+        api.get('/teams'),
+        api.get('/clients')
       ]);
       setDepartments(deptRes.data);
       setTeams(teamRes.data);
+      setClients(clientRes.data);
     } catch(e) { console.error(e); }
   };
 
@@ -70,7 +79,7 @@ export default function AdminUsersPage() {
   const openCreateModal = () => {
     setIsEditMode(false);
     setCurrentUserId(null);
-    setFormData({ name: '', email: '', password: '', role: UserRole.EMPLOYEE, departmentId: '', teamId: '' });
+    setFormData({ name: '', email: '', password: '', role: UserRole.EMPLOYEE, teamId: '' });
     setIsModalOpen(true);
   };
 
@@ -95,7 +104,6 @@ export default function AdminUsersPage() {
       email: user.email,
       password: '', // On ne remplit pas le mot de passe pour l'édition (optionnel)
       role: user.role,
-      departmentId: user.department?.id || '',
       teamId: user.team?.id || ''
     });
     setIsModalOpen(true);
@@ -119,6 +127,32 @@ export default function AdminUsersPage() {
       alert("Erreur lors de la modification");
     }
   };
+  const handleTeamChange = (teamId: string) => {
+    setFormData(prev => ({ ...prev, teamId }));
+    
+    // Trouver l'équipe sélectionnée
+    const selectedTeam = teams.find(t => t.id === teamId);
+    
+    // Si on trouve l'équipe, on pourrait auto-remplir le département si nécessaire
+    // Mais pour l'instant, on laisse simple : on assigne juste l'équipe.
+    // Le backend se chargera de déduire le département si nécessaire.
+  };
+
+    const handleDelete = async (id: string, name: string) => {
+    // Confirmation de sécurité
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer l'utilisateur "${name}" ?`)) {
+      return;
+    }
+
+    try {
+      await api.delete(`/users/${id}`);
+      // Mise à jour immédiate de la liste
+      setUsers(users.filter(u => u.id !== id));
+    } catch (error) {
+      console.error(error);
+      alert("Erreur lors de la suppression");
+    }
+    };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,8 +188,8 @@ export default function AdminUsersPage() {
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nom</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Rôle</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Équipe</th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Rôle</th>
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
             </tr>
           </thead>
@@ -165,6 +199,18 @@ export default function AdminUsersPage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{user.name}</td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.email}</td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  {user.role === 'admin' ? (
+                    <span className="text-gray-400 italic">Global (Admin)</span>
+                  ) : (
+                    <span>
+                      {user.team?.name || <span className="text-red-400">Pas d'équipe</span>}
+                      <span className="text-gray-400 text-xs ml-1">
+                        ({user.department?.name || 'N/A'})
+                      </span>
+                    </span>
+                  )}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
                     user.role === 'admin' ? 'bg-red-100 text-red-800' : 
                     user.role === 'team_lead' ? 'bg-blue-100 text-blue-800' : 
@@ -173,17 +219,9 @@ export default function AdminUsersPage() {
                     {user.role}
                   </span>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {user.team?.name || <span className="text-gray-400 italic">Aucune</span>}
-                </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                  {/* BOUTON MODIFIER */}
-                  <button 
-                    onClick={() => openEditModal(user)} 
-                    className="text-blue-600 hover:text-blue-900 mr-4"
-                  >
-                    Modifier
-                  </button>
+                  <button onClick={() => openEditModal(user)} className="text-blue-600 hover:text-blue-900 mr-4">Modifier</button>
+                  <button onClick={() => handleDelete(user.id, user.name)} className="text-red-600 hover:text-red-900">Supprimer</button>
                 </td>
               </tr>
             ))}
@@ -202,33 +240,29 @@ export default function AdminUsersPage() {
               </h2>
               <button onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
             </div>
-            
             <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Champs de base */}
               <div>
                 <label className="block text-sm font-medium text-gray-700">Nom</label>
-                <input type="text" name="name" value={formData.name} onChange={handleInputChange} required
-                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" />
+                <input type="text" name="name" value={formData.name} onChange={handleInputChange} required className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3..." />
               </div>
-
+              
               <div>
                 <label className="block text-sm font-medium text-gray-700">Email</label>
-                <input type="email" name="email" value={formData.email} onChange={handleInputChange} required
-                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" />
+                <input type="email" name="email" value={formData.email} onChange={handleInputChange} required className="mt-1 block w-full border..." />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  Mot de passe {isEditMode && <span className="text-gray-400 text-xs">(Laisser vide pour ne pas modifier)</span>}
-                </label>
-                <input type="password" name="password" value={formData.password} onChange={handleInputChange}
-                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" 
-                  required={!isEditMode} // Requis seulement en création
+                <label className="block text-sm font-medium text-gray-700">Mot de passe</label>
+                <input type="password" name="password" value={formData.password} onChange={handleInputChange} 
+                  className="mt-1 block w-full border..."
+                  required={!isEditMode} 
                 />
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700">Rôle</label>
-                <select name="role" value={formData.role} onChange={handleInputChange}
+                <select name="role" value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value as UserRole})}
                   className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white">
                   <option value={UserRole.EMPLOYEE}>Employé</option>
                   <option value={UserRole.TEAM_LEAD}>Team Lead</option>
@@ -236,14 +270,38 @@ export default function AdminUsersPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Équipe</label>
-                <select name="teamId" value={formData.teamId} onChange={handleInputChange}
-                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white">
-                  <option value="">-- Aucune équipe --</option>
-                  {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </div>
+              {/* LOGIQUE CONDITIONNELLE */}
+
+              {/* Si EMPLOYÉ ou TEAM LEAD -> Choix de l'équipe */}
+              {(formData.role === UserRole.EMPLOYEE || formData.role === UserRole.TEAM_LEAD) && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Équipe</label>
+                  <select name="teamId" value={formData.teamId} onChange={handleInputChange}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white">
+                    <option value="">-- Sélectionner une équipe --</option>
+                    {teams.map(t => {
+                      // On affiche "Nom Équipe (Client)" pour que ce soit clair
+                      const client = clients.find(c => c.id === t.clientId);
+                      const dept = departments.find(d => d.id === t.departmentId);
+                      return (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({client?.name || 'N/A'}) - [{dept?.name || 'N/A'}]
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Le département sera automatiquement celui de l'équipe choisie.
+                  </p>
+                </div>
+              )}
+
+              {/* Si ADMIN -> Pas d'équipe requise */}
+              {formData.role === UserRole.ADMIN && (
+                <p className="text-sm text-gray-500 italic">
+                  Les administrateurs ne sont pas rattachés à une équipe spécifique.
+                </p>
+              )}
 
               <div className="pt-2">
                 <button type="submit"

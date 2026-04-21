@@ -14,12 +14,18 @@ interface Department {
   id: string;
   name: string;
 }
+interface Client {
+  id: string;
+  name: string;
+}
 
 export default function AdminTeamsPage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [newTeamName, setNewTeamName] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState('');
+  const [selectedClientId, setSelectedClientId] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -28,22 +34,41 @@ export default function AdminTeamsPage() {
 
   const fetchData = async () => {
     try {
-      const [teamsRes, deptsRes] = await Promise.all([
+      const responses = await Promise.all([
         api.get('/teams'),
-        api.get('/departments')
+        api.get('/departments'),
+        api.get('/clients')
       ]);
-      setTeams(teamsRes.data);
-      setDepartments(deptsRes.data);
-      if (deptsRes.data.length > 0) setSelectedDeptId(deptsRes.data[0].id); // Sélectionne le 1er par défaut
-    } catch (e) { console.error(e); } finally { setLoading(false); }
+      
+      const teamsData = responses[0].data;
+      const deptsData = responses[1].data;
+      const clientsData = responses[2].data;
+
+      setTeams(teamsData);
+      setDepartments(deptsData);
+      setClients(clientsData);
+
+      if (deptsData.length > 0) {
+        setSelectedDeptId(deptsData[0].id);
+      }
+    } catch (e) { 
+      console.error(e); 
+    } finally { 
+      setLoading(false); 
+    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTeamName || !selectedDeptId) return;
     try {
-      await api.post('/teams', { name: newTeamName, departmentId: selectedDeptId });
+      await api.post('/teams', { 
+        name: newTeamName, 
+        departmentId: selectedDeptId,
+        clientId: selectedClientId || null
+      });
       setNewTeamName('');
+      setSelectedClientId('');
       fetchData();
     } catch (e) { console.error(e); }
   };
@@ -78,6 +103,20 @@ export default function AdminTeamsPage() {
           >
             {departments.map(d => (
               <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-500 mb-1">Client</label>
+          <select 
+            name="clientId"
+            value={selectedClientId}
+            onChange={(e) => setSelectedClientId(e.target.value)}
+            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+          >
+            <option value="">-- Sélectionner un client --</option>
+            {clients.map(c => (
+              <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
         </div>

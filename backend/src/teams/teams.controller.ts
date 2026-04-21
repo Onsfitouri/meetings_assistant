@@ -12,8 +12,8 @@ export class TeamsController {
 
   @Post()
   @Roles(UserRole.ADMIN)
-  create(@Body() body: { name: string; departmentId: string }) {
-    return this.teamsService.create(body.name, body.departmentId);
+  create(@Body() body: { name: string; departmentId: string; clientId?: string }) {
+    return this.teamsService.create(body.name, body.departmentId, body.clientId);
   }
 
   @Get()
@@ -28,7 +28,7 @@ export class TeamsController {
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)
-  update(@Param('id') id: string, @Body() body: { name?: string; departmentId?: string }) {
+  update(@Param('id') id: string, @Body() body: { name?: string; departmentId?: string; clientId?: string }) {
     return this.teamsService.update(id, body);
   }
 

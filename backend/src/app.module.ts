@@ -12,6 +12,7 @@ import { UsersModule } from './users/users.module';
 import { DepartmentsModule } from './departments/departments.module';
 import { TeamsModule } from './teams/teams.module';
 import { SettingsModule } from './settings/settings.module';
+import { ClientsModule } from './clients/clients.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { SettingsModule } from './settings/settings.module';
     DepartmentsModule,
     TeamsModule,
     SettingsModule,
+    ClientsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -10,35 +10,44 @@ export class TeamsService {
     private teamRepository: Repository<Team>,
   ) {}
 
-  async create(name: string, departmentId: string): Promise<Team> {
+  async create(name: string, departmentId: string, clientId?: string): Promise<Team> {
     // On crée l'objet avec les IDs fournis
     const team = this.teamRepository.create({
       name,
-      department: { id: departmentId }
+      department: { id: departmentId },
+      client: clientId ? { id: clientId } : undefined
     });
     return this.teamRepository.save(team);
   }
 
   async findAll(): Promise<Team[]> {
-    return this.teamRepository.find({ relations: ['department'] }); // On charge le département associé
+    return this.teamRepository.find({ relations: ['department', 'client'] }); // On charge le département et le client associés
   }
 
   async findOne(id: string): Promise<Team> {
     const team = await this.teamRepository.findOne({ 
       where: { id }, 
-      relations: ['department'] 
+      relations: ['department', 'client'] 
     });
     if (!team) throw new NotFoundException('Team not found');
     return team;
   }
 
-  async update(id: string, attrs: Partial<Team>): Promise<Team> {
+  async update(id: string, attrs: any): Promise<Team> {
     const team = await this.findOne(id);
+    
     // Gestion manuelle si on change le département
-    if (attrs.department) {
-      team.department = { id: attrs.department } as any;
-      delete attrs.department; // On évite les conflits
+    if (attrs.departmentId) {
+      team.department = { id: attrs.departmentId } as any;
+      delete attrs.departmentId;
     }
+    
+    // Gestion manuelle si on change le client
+    if (attrs.clientId) {
+      team.client = { id: attrs.clientId } as any;
+      delete attrs.clientId;
+    }
+
     Object.assign(team, attrs);
     return this.teamRepository.save(team);
   }
