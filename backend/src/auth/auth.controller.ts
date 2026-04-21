@@ -47,4 +47,9 @@ export class AuthController {
     return res.redirect(`http://localhost:3001/auth/callback?token=${access_token}`);
 
   }
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  async changePassword(@Req() req: RequestWithUser, @Body() body: { oldPassword: string, newPassword: string }) {
+    return this.authService.changePassword(req.user.id, body.oldPassword, body.newPassword);
+  }
 }

@@ -1,4 +1,3 @@
-// frontend/app/dashboard/layout.tsx
 'use client';
 
 import Link from 'next/link';
@@ -10,7 +9,8 @@ import {
   Users, 
   Settings, 
   LogOut,
-  FileText
+  FileText,
+  User
 } from 'lucide-react';
 
 const navItems = [
@@ -19,6 +19,7 @@ const navItems = [
   { name: 'Équipes', href: '/dashboard/teams', icon: Users },
   { name: 'Rapports', href: '/dashboard/reports', icon: FileText },
   { name: 'Paramètres', href: '/dashboard/settings', icon: Settings },
+  { name: 'Mon Profil', href: '/profile', icon: User }, 
 ];
 
 export default function DashboardLayout({
@@ -27,6 +28,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
 
   return (
     <div className="flex h-screen bg-gray-100">
@@ -38,7 +40,6 @@ export default function DashboardLayout({
         
         <nav className="flex-1 p-4 space-y-2">
           {navItems.map((item) => {
-            const pathname = usePathname();
             const isActive = pathname === item.href;
             
             return (
@@ -74,7 +75,7 @@ export default function DashboardLayout({
             className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 hover:bg-red-600 rounded-lg text-sm transition-colors"
           >
             <LogOut className="w-4 h-4" />
-            Déconnexion
+            Déconnexionnn
           </button>
         </div>
       </aside>

@@ -1,5 +1,6 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcryptjs';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../users/role.enum';
 
@@ -71,5 +72,18 @@ async validateOAuthLogin(profile: any): Promise<any> {
     });
 
     return this.generateToken(newUser);
+  }
+    async changePassword(userId: string, oldPassword: string, newPassword: string) {
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    // Vérifier l'ancien mot de passe
+    const valid = await this.usersService.validatePassword(user, oldPassword);
+    if (!valid) throw new UnauthorizedException('Ancien mot de passe incorrect');
+
+    // Hasher et sauvegarder le nouveau
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await this.usersService.update(userId, { password: hashed });
+    return { message: 'Password changed successfully' };
   }
 }
