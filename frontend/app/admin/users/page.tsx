@@ -2,318 +2,322 @@
 
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import Link from 'next/link';
 import { UserRole } from '@/lib/types';
+import { Plus, Pencil, Trash2, X, User, Mail, Lock, Shield, Users, Search } from 'lucide-react';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
-interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
+interface UserItem {
+  id: string; name: string; email: string; role: UserRole;
   department?: { id: string; name: string };
   team?: { id: string; name: string };
 }
+interface Option { id: string; name: string; }
+interface TeamOption extends Option { clientId?: string; departmentId?: string; }
 
-interface Option {
-  id: string;
-  name: string;
-}
+const ROLE_LABELS: Record<string, string> = { admin: 'Admin', team_lead: 'Team Lead', employee: 'Employé' };
+const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
+  admin:     { bg: '#fef2f2', color: '#dc2626' },
+  team_lead: { bg: '#eff6ff', color: '#2563eb' },
+  employee:  { bg: '#f0fdf4', color: '#16a34a' },
+};
 
-interface TeamOption extends Option {
-  clientId?: string;
-  departmentId?: string;
-}
+const inputStyle: React.CSSProperties = {
+  width: '100%', padding: '9px 12px',
+  border: '1.5px solid #e2e8f0', borderRadius: 10,
+  fontSize: 13.5, color: '#1e293b', background: '#f8fafc',
+  outline: 'none', boxSizing: 'border-box', transition: 'border-color 0.2s',
+};
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<UserItem[]>([]);
+  const [filtered, setFiltered] = useState<UserItem[]>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Option[]>([]);
-  
-  // State pour le Modal
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isEditMode, setIsEditMode] = useState(false); // Nouveau : distinguer Création vs Modification
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null); // ID de l'user en cours d'édition
-  
   const [departments, setDepartments] = useState<Option[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
-  
-  // State du formulaire
-  const [formData, setFormData] = useState({
-    name: '', email: '', password: '', role: UserRole.EMPLOYEE,
-    teamId: ''
-  });
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [formData, setFormData] = useState({ name:'', email:'', password:'', role: UserRole.EMPLOYEE, teamId:'' });
+  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState<{ open: boolean; id: string; name: string }>({ open: false, id: '', name: '' });
+  const toast = useToast();
 
-  
+  useEffect(() => { fetchUsers(); fetchOptions(); }, []);
   useEffect(() => {
-    fetchUsers();
-    fetchOptions();
-  }, []);
+    setFiltered(users.filter(u =>
+      u.name.toLowerCase().includes(search.toLowerCase()) ||
+      u.email.toLowerCase().includes(search.toLowerCase())
+    ));
+  }, [search, users]);
 
   const fetchUsers = async () => {
-    try {
-      const res = await api.get('/users');
-      setUsers(res.data);
-    } catch (error) { console.error('Failed to fetch users', error); } 
+    try { const r = await api.get('/users'); setUsers(r.data); } catch(e){console.error(e);}
     finally { setLoading(false); }
   };
-
   const fetchOptions = async () => {
     try {
-      const [deptRes, teamRes, clientRes] = await Promise.all([
-        api.get('/departments'),
-        api.get('/teams'),
-        api.get('/clients')
-      ]);
-      setDepartments(deptRes.data);
-      setTeams(teamRes.data);
-      setClients(clientRes.data);
-    } catch(e) { console.error(e); }
+      const [d,t,c] = await Promise.all([api.get('/departments'),api.get('/teams'),api.get('/clients')]);
+      setDepartments(d.data); setTeams(t.data); setClients(c.data);
+    } catch(e){console.error(e);}
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
+  const openCreate = () => { setIsEditMode(false); setCurrentUserId(null); setFormData({name:'',email:'',password:'',role:UserRole.EMPLOYEE,teamId:''}); setIsModalOpen(true); };
+  const openEdit = (u: UserItem) => { setIsEditMode(true); setCurrentUserId(u.id); setFormData({name:u.name,email:u.email,password:'',role:u.role,teamId:u.team?.id||''}); setIsModalOpen(true); };
 
-  // --- Logique Création ---
-  const openCreateModal = () => {
-    setIsEditMode(false);
-    setCurrentUserId(null);
-    setFormData({ name: '', email: '', password: '', role: UserRole.EMPLOYEE, teamId: '' });
-    setIsModalOpen(true);
-  };
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault(); setSaving(true);
     try {
-      await api.post('/users', formData);
+      if (isEditMode && currentUserId) {
+        const { password, ...payload } = formData;
+        await api.patch(`/users/${currentUserId}`, password ? formData : payload);
+      } else {
+        await api.post('/users', formData);
+      }
       setIsModalOpen(false);
       fetchUsers();
-    } catch (error) {
-      console.error(error);
-      alert("Erreur lors de la création");
-    }
+      toast.success(
+        isEditMode ? 'Utilisateur mis à jour' : 'Utilisateur créé',
+        isEditMode
+          ? `Les informations de "${formData.name}" ont été enregistrées.`
+          : `"${formData.name}" a été ajouté avec succès.`
+      );
+    } catch {
+      toast.error(
+        'Échec de l\'enregistrement',
+        'Une erreur est survenue. Vérifiez que l\'email n\'est pas déjà utilisé et que tous les champs sont valides.'
+      );
+    } finally { setSaving(false); }
   };
 
-  // --- Logique Modification ---
-  const openEditModal = (user: User) => {
-    setIsEditMode(true);
-    setCurrentUserId(user.id);
-    setFormData({
-      name: user.name,
-      email: user.email,
-      password: '', // On ne remplit pas le mot de passe pour l'édition (optionnel)
-      role: user.role,
-      teamId: user.team?.id || ''
-    });
-    setIsModalOpen(true);
-  };
+  const askDelete = (id: string, name: string) => setConfirm({ open: true, id, name });
 
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUserId) return;
-
-    // On prépare les données à envoyer
-    // Si le mot de passe est vide, on ne l'envoie pas (le back ne le changera pas)
-    const { password, ...payload } = formData;
-    const dataToSubmit = password ? formData : payload;
-
-    try {
-      await api.patch(`/users/${currentUserId}`, dataToSubmit);
-      setIsModalOpen(false);
-      fetchUsers();
-    } catch (error) {
-      console.error(error);
-      alert("Erreur lors de la modification");
-    }
-  };
-  const handleTeamChange = (teamId: string) => {
-    setFormData(prev => ({ ...prev, teamId }));
-    
-    // Trouver l'équipe sélectionnée
-    const selectedTeam = teams.find(t => t.id === teamId);
-    
-    // Si on trouve l'équipe, on pourrait auto-remplir le département si nécessaire
-    // Mais pour l'instant, on laisse simple : on assigne juste l'équipe.
-    // Le backend se chargera de déduire le département si nécessaire.
-  };
-
-    const handleDelete = async (id: string, name: string) => {
-    // Confirmation de sécurité
-    if (!confirm(`Êtes-vous sûr de vouloir supprimer l'utilisateur "${name}" ?`)) {
-      return;
-    }
-
+  const handleDelete = async () => {
+    const { id, name } = confirm;
+    setConfirm(c => ({ ...c, open: false }));
     try {
       await api.delete(`/users/${id}`);
-      // Mise à jour immédiate de la liste
-      setUsers(users.filter(u => u.id !== id));
-    } catch (error) {
-      console.error(error);
-      alert("Erreur lors de la suppression");
-    }
-    };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isEditMode) {
-      handleUpdate(e);
-    } else {
-      handleCreate(e);
+      setUsers(u => u.filter(x => x.id !== id));
+      toast.success('Utilisateur supprimé', `"${name}" a été supprimé définitivement.`);
+    } catch {
+      toast.error(
+        'Suppression impossible',
+        `L'utilisateur "${name}" est probablement lié à des réunions ou d'autres entités. Vérifiez ses dépendances avant de le supprimer.`
+      );
     }
   };
 
-  if (loading) return <div className="p-8">Chargement...</div>;
-
   return (
-    <div className="p-8 bg-gray-50 min-h-screen">
-      {/* Header */}
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <Link href="/admin" className="text-sm text-gray-500 hover:underline mb-2 block">← Retour</Link>
-          <h1 className="text-2xl font-bold text-gray-800">Gestion des Utilisateurs</h1>
-        </div>
-        <button 
-          onClick={openCreateModal}
-          className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700"
-        >
-          + Nouvel Utilisateur
-        </button>
-      </div>
+    <>
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
+      <ConfirmDialog
+        open={confirm.open}
+        title={`Supprimer l'utilisateur "${confirm.name}" ?`}
+        message="Cette action est irréversible. L'accès de cet utilisateur sera immédiatement révoqué."
+        confirmLabel="Oui, supprimer"
+        cancelLabel="Annuler"
+        danger
+        onConfirm={handleDelete}
+        onCancel={() => setConfirm(c => ({ ...c, open: false }))}
+      />
+      <style>{`
+        @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+        @keyframes scaleUp{from{opacity:0;transform:scale(0.95) translateY(10px)}to{opacity:1;transform:scale(1) translateY(0)}}
+        .au{animation:fadeUp 0.4s ease both}
+        .tr-row:hover td{background:#f8faff!important}
+        .action-btn{background:none;border:none;cursor:pointer;padding:6px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;transition:background 0.15s}
+        .inp:focus{border-color:#6366f1!important;box-shadow:0 0 0 3px rgba(99,102,241,0.1);background:#fff!important}
+      `}</style>
 
-      {/* Liste */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nom</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Équipe</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Rôle</th>
-              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {users.map((user) => (
-              <tr key={user.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{user.name}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.email}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {user.role === 'admin' ? (
-                    <span className="text-gray-400 italic">Global (Admin)</span>
-                  ) : (
-                    <span>
-                      {user.team?.name || <span className="text-red-400">Pas d'équipe</span>}
-                      <span className="text-gray-400 text-xs ml-1">
-                        ({user.department?.name || 'N/A'})
-                      </span>
-                    </span>
-                  )}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                    user.role === 'admin' ? 'bg-red-100 text-red-800' : 
-                    user.role === 'team_lead' ? 'bg-blue-100 text-blue-800' : 
-                    'bg-green-100 text-green-800'
-                  }`}>
-                    {user.role}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                  <button onClick={() => openEditModal(user)} className="text-blue-600 hover:text-blue-900 mr-4">Modifier</button>
-                  <button onClick={() => handleDelete(user.id, user.name)} className="text-red-600 hover:text-red-900">Supprimer</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* MODAL (CRÉATION & ÉDITION) */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
-            <div className="flex justify-between items-center mb-4">
-              {/* Titre dynamique */}
-              <h2 className="text-xl font-bold">
-                {isEditMode ? 'Modifier l\'utilisateur' : 'Créer un utilisateur'}
-              </h2>
-              <button onClick={() => setIsModalOpen(false)} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+      {/* Page header */}
+      <div style={{ padding:'36px 40px 0' }}>
+        <div className="au" style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:16, marginBottom:28 }}>
+          <div>
+            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:4 }}>
+              <div style={{ width:4, height:24, borderRadius:4, background:'linear-gradient(180deg,#6366f1,#8b5cf6)' }} />
+              <h1 style={{ margin:0, fontSize:22, fontWeight:800, color:'#0f172a' }}>Gestion des Utilisateurs</h1>
             </div>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Champs de base */}
+            <p style={{ margin:'0 0 0 14px', fontSize:13, color:'#64748b' }}>{users.length} utilisateur{users.length!==1?'s':''} au total</p>
+          </div>
+          <button onClick={openCreate} style={{
+            display:'flex', alignItems:'center', gap:7,
+            padding:'10px 20px', borderRadius:11,
+            background:'linear-gradient(135deg,#6366f1,#4f46e5)',
+            color:'#fff', border:'none', cursor:'pointer',
+            fontSize:13.5, fontWeight:600,
+            boxShadow:'0 4px 14px rgba(99,102,241,0.35)',
+            transition:'opacity 0.2s,transform 0.15s',
+          }}
+          onMouseEnter={e=>(e.currentTarget.style.opacity='0.9')}
+          onMouseLeave={e=>(e.currentTarget.style.opacity='1')}
+          >
+            <Plus size={16}/> Nouvel Utilisateur
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="au" style={{ animationDelay:'0.06s', position:'relative', maxWidth:360, marginBottom:20 }}>
+          <Search size={15} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }} />
+          <input
+            className="inp"
+            placeholder="Rechercher un utilisateur…"
+            value={search}
+            onChange={e=>setSearch(e.target.value)}
+            style={{ ...inputStyle, paddingLeft:36 }}
+          />
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="au" style={{ animationDelay:'0.1s', margin:'0 40px 40px', background:'#fff', borderRadius:18, overflow:'hidden', boxShadow:'0 2px 20px rgba(0,0,0,0.07)', border:'1px solid rgba(0,0,0,0.05)' }}>
+        {loading ? (
+          <div style={{ padding:48, textAlign:'center', color:'#94a3b8' }}>Chargement…</div>
+        ) : (
+          <table style={{ width:'100%', borderCollapse:'collapse' }}>
+            <thead>
+              <tr style={{ background:'#f8fafc' }}>
+                {['Utilisateur','Email','Équipe / Département','Rôle','Actions'].map((h,i)=>(
+                  <th key={h} style={{ padding:'13px 20px', fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'0.06em', textAlign:i===4?'right':'left', borderBottom:'1px solid #f1f5f9' }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(u => {
+                const rc = ROLE_COLORS[u.role] || { bg:'#f1f5f9', color:'#475569' };
+                return (
+                  <tr key={u.id} className="tr-row">
+                    <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
+                      <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                        <div style={{ width:34, height:34, borderRadius:'50%', background:'linear-gradient(135deg,#6366f1,#8b5cf6)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12, fontWeight:700, color:'#fff', flexShrink:0 }}>
+                          {u.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2)}
+                        </div>
+                        <span style={{ fontWeight:600, fontSize:13.5, color:'#1e293b' }}>{u.name}</span>
+                      </div>
+                    </td>
+                    <td style={{ padding:'14px 20px', fontSize:13, color:'#64748b', borderBottom:'1px solid #f8fafc' }}>{u.email}</td>
+                    <td style={{ padding:'14px 20px', fontSize:13, color:'#64748b', borderBottom:'1px solid #f8fafc' }}>
+                      {u.role === 'admin' ? (
+                        <span style={{ color:'#94a3b8', fontStyle:'italic' }}>Global (Admin)</span>
+                      ) : (
+                        <span>{u.team?.name || <span style={{color:'#f87171'}}>Pas d'équipe</span>}
+                          {u.department?.name && <span style={{ color:'#94a3b8', fontSize:11, marginLeft:6 }}>({u.department.name})</span>}
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
+                      <span style={{ padding:'4px 10px', borderRadius:99, fontSize:11.5, fontWeight:600, background:rc.bg, color:rc.color }}>
+                        {ROLE_LABELS[u.role] || u.role}
+                      </span>
+                    </td>
+                    <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc', textAlign:'right' }}>
+                      <button className="action-btn" onClick={()=>openEdit(u)} title="Modifier"
+                        onMouseEnter={e=>(e.currentTarget.style.background='#eff6ff')}
+                        onMouseLeave={e=>(e.currentTarget.style.background='none')}
+                        style={{ color:'#3b82f6', marginRight:4 }}>
+                        <Pencil size={15}/>
+                      </button>
+                      <button className="action-btn" onClick={()=>askDelete(u.id,u.name)} title="Supprimer"
+                        onMouseEnter={e=>(e.currentTarget.style.background='#fef2f2')}
+                        onMouseLeave={e=>(e.currentTarget.style.background='none')}
+                        style={{ color:'#ef4444' }}>
+                        <Trash2 size={15}/>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtered.length === 0 && (
+                <tr><td colSpan={5} style={{ padding:48, textAlign:'center', color:'#94a3b8', fontSize:13 }}>Aucun utilisateur trouvé.</td></tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Modal */}
+      {isModalOpen && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,0.55)', backdropFilter:'blur(6px)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:16, animation:'fadeIn 0.2s ease' }}
+          onClick={e=>{ if(e.target===e.currentTarget) setIsModalOpen(false); }}>
+          <div style={{ background:'#fff', borderRadius:20, padding:32, width:'100%', maxWidth:460, boxShadow:'0 32px 80px rgba(0,0,0,0.22)', animation:'scaleUp 0.22s ease' }}>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:24 }}>
               <div>
-                <label className="block text-sm font-medium text-gray-700">Nom</label>
-                <input type="text" name="name" value={formData.name} onChange={handleInputChange} required className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3..." />
+                <h2 style={{ margin:0, fontSize:18, fontWeight:700, color:'#0f172a' }}>
+                  {isEditMode ? 'Modifier l\'utilisateur' : 'Créer un utilisateur'}
+                </h2>
+                <p style={{ margin:'3px 0 0', fontSize:12.5, color:'#64748b' }}>Remplissez les informations ci-dessous</p>
               </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Email</label>
-                <input type="email" name="email" value={formData.email} onChange={handleInputChange} required className="mt-1 block w-full border..." />
-              </div>
+              <button onClick={()=>setIsModalOpen(false)} style={{ background:'#f1f5f9', border:'none', borderRadius:8, padding:7, cursor:'pointer', color:'#64748b', display:'flex' }}><X size={16}/></button>
+            </div>
+
+            <form onSubmit={handleSubmit} style={{ display:'flex', flexDirection:'column', gap:14 }}>
+              {[{icon:User, label:'Nom complet', name:'name', type:'text', placeholder:'Jean Dupont'},
+                {icon:Mail, label:'Email', name:'email', type:'email', placeholder:'jean@example.com'},
+                {icon:Lock, label:`Mot de passe${isEditMode?' (laisser vide pour ne pas changer)':''}`, name:'password', type:'password', placeholder:'••••••••'},
+              ].map(({icon:Icon,label,name,type,placeholder})=>(
+                <div key={name}>
+                  <label style={{ fontSize:12.5, fontWeight:600, color:'#374151', display:'block', marginBottom:5 }}>{label}</label>
+                  <div style={{ position:'relative' }}>
+                    <Icon size={14} style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }}/>
+                    <input className="inp" type={type} placeholder={placeholder}
+                      value={(formData as any)[name]}
+                      onChange={e=>setFormData({...formData,[name]:e.target.value})}
+                      required={name!=='password'||!isEditMode}
+                      style={{ ...inputStyle, paddingLeft:32 }}
+                    />
+                  </div>
+                </div>
+              ))}
 
               <div>
-                <label className="block text-sm font-medium text-gray-700">Mot de passe</label>
-                <input type="password" name="password" value={formData.password} onChange={handleInputChange} 
-                  className="mt-1 block w-full border..."
-                  required={!isEditMode} 
-                />
+                <label style={{ fontSize:12.5, fontWeight:600, color:'#374151', display:'block', marginBottom:5 }}>Rôle</label>
+                <div style={{ position:'relative' }}>
+                  <Shield size={14} style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }}/>
+                  <select className="inp" value={formData.role} onChange={e=>setFormData({...formData,role:e.target.value as UserRole})}
+                    style={{ ...inputStyle, paddingLeft:32, appearance:'none' }}>
+                    <option value={UserRole.EMPLOYEE}>Employé</option>
+                    <option value={UserRole.TEAM_LEAD}>Team Lead</option>
+                    <option value={UserRole.ADMIN}>Admin</option>
+                  </select>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Rôle</label>
-                <select name="role" value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value as UserRole})}
-                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white">
-                  <option value={UserRole.EMPLOYEE}>Employé</option>
-                  <option value={UserRole.TEAM_LEAD}>Team Lead</option>
-                  <option value={UserRole.ADMIN}>Admin</option>
-                </select>
-              </div>
-
-              {/* LOGIQUE CONDITIONNELLE */}
-
-              {/* Si EMPLOYÉ ou TEAM LEAD -> Choix de l'équipe */}
               {(formData.role === UserRole.EMPLOYEE || formData.role === UserRole.TEAM_LEAD) && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Équipe</label>
-                  <select name="teamId" value={formData.teamId} onChange={handleInputChange}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white">
-                    <option value="">-- Sélectionner une équipe --</option>
-                    {teams.map(t => {
-                      // On affiche "Nom Équipe (Client)" pour que ce soit clair
-                      const client = clients.find(c => c.id === t.clientId);
-                      const dept = departments.find(d => d.id === t.departmentId);
-                      return (
-                        <option key={t.id} value={t.id}>
-                          {t.name} ({client?.name || 'N/A'}) - [{dept?.name || 'N/A'}]
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <p className="mt-1 text-xs text-gray-500">
-                    Le département sera automatiquement celui de l'équipe choisie.
-                  </p>
+                  <label style={{ fontSize:12.5, fontWeight:600, color:'#374151', display:'block', marginBottom:5 }}>Équipe</label>
+                  <div style={{ position:'relative' }}>
+                    <Users size={14} style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }}/>
+                    <select className="inp" name="teamId" value={formData.teamId} onChange={e=>setFormData({...formData,teamId:e.target.value})}
+                      style={{ ...inputStyle, paddingLeft:32, appearance:'none' }}>
+                      <option value="">-- Sélectionner une équipe --</option>
+                      {teams.map(t => {
+                        const client = clients.find(c=>c.id===t.clientId);
+                        const dept = departments.find(d=>d.id===t.departmentId);
+                        return <option key={t.id} value={t.id}>{t.name} ({client?.name||'N/A'}) [{dept?.name||'N/A'}]</option>;
+                      })}
+                    </select>
+                  </div>
                 </div>
               )}
 
-              {/* Si ADMIN -> Pas d'équipe requise */}
               {formData.role === UserRole.ADMIN && (
-                <p className="text-sm text-gray-500 italic">
-                  Les administrateurs ne sont pas rattachés à une équipe spécifique.
-                </p>
+                <p style={{ fontSize:12.5, color:'#94a3b8', fontStyle:'italic', margin:0 }}>Les admins ne sont pas rattachés à une équipe.</p>
               )}
 
-              <div className="pt-2">
-                <button type="submit"
-                  className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
-                  {isEditMode ? 'Mettre à jour' : 'Créer'}
+              <div style={{ display:'flex', gap:10, marginTop:8 }}>
+                <button type="button" onClick={()=>setIsModalOpen(false)} style={{ flex:1, padding:'10px', borderRadius:10, background:'#f1f5f9', border:'none', cursor:'pointer', fontSize:13.5, fontWeight:600, color:'#475569' }}>
+                  Annuler
+                </button>
+                <button type="submit" disabled={saving} style={{ flex:1, padding:'10px', borderRadius:10, background:'linear-gradient(135deg,#6366f1,#4f46e5)', border:'none', cursor:'pointer', fontSize:13.5, fontWeight:600, color:'#fff', boxShadow:'0 4px 12px rgba(99,102,241,0.3)', opacity:saving?0.7:1 }}>
+                  {saving ? 'Enregistrement…' : isEditMode ? 'Mettre à jour' : 'Créer'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-
-    </div>
+    </>
   );
 }

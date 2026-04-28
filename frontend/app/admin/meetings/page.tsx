@@ -2,72 +2,120 @@
 
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import Link from 'next/link';
+import { Calendar, Search } from 'lucide-react';
 
 interface Meeting {
-  id: string;
-  title: string;
-  status: string;
+  id: string; title: string; status: string;
   createdAt: string;
   organizer?: { name: string };
   team?: { name: string };
 }
 
+const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> = {
+  processed:  { label: 'Traité',     bg: '#f0fdf4', color: '#16a34a' },
+  pending:    { label: 'En attente', bg: '#fffbeb', color: '#d97706' },
+  processing: { label: 'En cours',   bg: '#eff6ff', color: '#2563eb' },
+};
+
+const inputStyle: React.CSSProperties = {
+  width:'100%', padding:'9px 12px', border:'1.5px solid #e2e8f0',
+  borderRadius:10, fontSize:13.5, color:'#1e293b', background:'#f8fafc',
+  outline:'none', boxSizing:'border-box', transition:'border-color 0.2s',
+};
+
 export default function AdminMeetingsPage() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [filtered, setFiltered] = useState<Meeting[]>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
+  useEffect(() => { fetchMeetings(); }, []);
   useEffect(() => {
-    fetchMeetings();
-  }, []);
+    setFiltered(meetings.filter(m =>
+      m.title.toLowerCase().includes(search.toLowerCase()) ||
+      (m.organizer?.name||'').toLowerCase().includes(search.toLowerCase()) ||
+      (m.team?.name||'').toLowerCase().includes(search.toLowerCase())
+    ));
+  }, [search, meetings]);
 
   const fetchMeetings = async () => {
-    try {
-      // L'admin a accès à tout via l'API GET /meetings (avec le bon rôle)
-      const res = await api.get('/meetings');
-      setMeetings(res.data);
-    } catch (e) { console.error(e); } finally { setLoading(false); }
+    try { const r = await api.get('/meetings'); setMeetings(r.data); }
+    catch(e){console.error(e);} finally { setLoading(false); }
   };
 
-  if (loading) return <div className="p-8">Chargement...</div>;
-
   return (
-    <div className="p-8 bg-gray-50 min-h-screen">
-      <Link href="/admin" className="text-sm text-gray-500 hover:underline">← Retour</Link>
-      <h1 className="text-2xl font-bold text-gray-800 mt-2 mb-6">Toutes les Réunions</h1>
+    <>
+      <style>{`
+        @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+        .au{animation:fadeUp 0.4s ease both}
+        .tr-row:hover td{background:#fafbff!important}
+        .inp:focus{border-color:#ef4444!important;box-shadow:0 0 0 3px rgba(239,68,68,0.08);background:#fff!important}
+      `}</style>
 
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Titre</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Organisateur</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Équipe</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Statut</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {meetings.map((meeting) => (
-              <tr key={meeting.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{meeting.title}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{meeting.organizer?.name}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{meeting.team?.name}</td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  <span className={`px-2 py-1 rounded text-xs ${
-                    meeting.status === 'processed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                  }`}>
-                    {meeting.status}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {new Date(meeting.createdAt).toLocaleDateString()}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div style={{ padding:'36px 40px' }}>
+        {/* Header */}
+        <div className="au" style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:16, marginBottom:28 }}>
+          <div>
+            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:4 }}>
+              <div style={{ width:4, height:24, borderRadius:4, background:'linear-gradient(180deg,#ef4444,#dc2626)' }} />
+              <h1 style={{ margin:0, fontSize:22, fontWeight:800, color:'#0f172a' }}>Toutes les Réunions</h1>
+            </div>
+            <p style={{ margin:'0 0 0 14px', fontSize:13, color:'#64748b' }}>{meetings.length} réunion{meetings.length!==1?'s':''} au total</p>
+          </div>
+        </div>
+
+        {/* Search */}
+        <div className="au" style={{ animationDelay:'0.06s', position:'relative', maxWidth:380, marginBottom:20 }}>
+          <Search size={14} style={{ position:'absolute', left:11, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }}/>
+          <input className="inp" placeholder="Rechercher par titre, organisateur ou équipe…" value={search}
+            onChange={e=>setSearch(e.target.value)} style={{ ...inputStyle, paddingLeft:32 }}/>
+        </div>
+
+        {/* Table */}
+        <div className="au" style={{ animationDelay:'0.1s', background:'#fff', borderRadius:18, overflow:'hidden', boxShadow:'0 2px 20px rgba(0,0,0,0.07)', border:'1px solid rgba(0,0,0,0.05)' }}>
+          {loading ? (
+            <div style={{ padding:48, textAlign:'center', color:'#94a3b8' }}>Chargement…</div>
+          ) : (
+            <table style={{ width:'100%', borderCollapse:'collapse' }}>
+              <thead>
+                <tr style={{ background:'#f8fafc' }}>
+                  {['Titre','Organisateur','Équipe','Statut','Date'].map(h => (
+                    <th key={h} style={{ padding:'13px 20px', fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'0.06em', textAlign:'left', borderBottom:'1px solid #f1f5f9' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(m => {
+                  const st = STATUS_MAP[m.status] || { label: m.status, bg:'#f1f5f9', color:'#475569' };
+                  return (
+                    <tr key={m.id} className="tr-row">
+                      <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
+                        <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                          <div style={{ width:34, height:34, borderRadius:10, background:'linear-gradient(135deg,#ef4444,#dc2626)', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                            <Calendar size={15} color="#fff"/>
+                          </div>
+                          <span style={{ fontWeight:600, fontSize:13.5, color:'#1e293b' }}>{m.title}</span>
+                        </div>
+                      </td>
+                      <td style={{ padding:'14px 20px', fontSize:13, color:'#64748b', borderBottom:'1px solid #f8fafc' }}>{m.organizer?.name || '—'}</td>
+                      <td style={{ padding:'14px 20px', fontSize:13, color:'#64748b', borderBottom:'1px solid #f8fafc' }}>{m.team?.name || '—'}</td>
+                      <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
+                        <span style={{ padding:'4px 10px', borderRadius:99, fontSize:11.5, fontWeight:600, background:st.bg, color:st.color }}>{st.label}</span>
+                      </td>
+                      <td style={{ padding:'14px 20px', fontSize:13, color:'#64748b', borderBottom:'1px solid #f8fafc' }}>
+                        {new Date(m.createdAt).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', year:'numeric' })}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filtered.length === 0 && (
+                  <tr><td colSpan={5} style={{ padding:48, textAlign:'center', color:'#94a3b8', fontSize:13 }}>Aucune réunion trouvée.</td></tr>
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

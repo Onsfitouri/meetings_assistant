@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import Link from 'next/link';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 interface Setting {
   key: string;
@@ -14,6 +15,7 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [newKey, setNewKey] = useState('');
   const [newValue, setNewValue] = useState('');
+  const toast = useToast();
 
   useEffect(() => {
     fetchSettings();
@@ -45,14 +47,72 @@ export default function AdminSettingsPage() {
     const setting = settings[index];
     try {
       await api.post('/settings', { key: setting.key, value: setting.value });
-      alert('Paramètre mis à jour !');
-    } catch (e) { console.error(e); }
+      toast.success('Paramètre enregistré', `"${setting.key}" a été mis à jour avec succès.`);
+    } catch (e) {
+      console.error(e);
+      toast.error('Échec de la sauvegarde', `Impossible de mettre à jour "${setting.key}". Veuillez réessayer.`);
+    }
+  };
+
+  const renderSettingInput = (setting: Setting, index: number) => {
+    if (setting.key === 'ALLOW_SELF_REGISTRATION') {
+      return (
+        <div className="mt-2 flex items-center gap-6">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="radio"
+              name={`setting-${setting.key}`}
+              value="true"
+              checked={setting.value === 'true'}
+              onChange={() => handleChange(index, 'true')}
+              className="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500"
+            />
+            <span className="text-sm text-gray-700">Oui (true)</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="radio"
+              name={`setting-${setting.key}`}
+              value="false"
+              checked={setting.value === 'false'}
+              onChange={() => handleChange(index, 'false')}
+              className="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500"
+            />
+            <span className="text-sm text-gray-700">Non (false)</span>
+          </label>
+        </div>
+      );
+    }
+
+    if (setting.key === 'DEFAULT_LANGUAGE') {
+      return (
+        <select
+          value={setting.value}
+          onChange={(e) => handleChange(index, e.target.value)}
+          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm bg-white"
+        >
+          <option value="fr">Français</option>
+          <option value="en">Anglais</option>
+          <option value="de">Allemand</option>
+        </select>
+      );
+    }
+
+    return (
+      <input
+        type="text"
+        value={setting.value}
+        onChange={(e) => handleChange(index, e.target.value)}
+        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"
+      />
+    );
   };
 
   if (loading) return <div className="p-8">Chargement...</div>;
 
   return (
     <div className="p-8 bg-gray-50 min-h-screen">
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       <Link href="/admin" className="text-sm text-gray-500 hover:underline">← Retour</Link>
       <h1 className="text-2xl font-bold text-gray-800 mt-2 mb-6">Configuration de l'Application</h1>
       {/* Formulaire d'ajout */}
@@ -95,12 +155,7 @@ export default function AdminSettingsPage() {
             <div key={setting.key} className="flex items-center gap-4">
               <div className="flex-1">
                 <label className="block text-sm font-medium text-gray-700">{setting.key}</label>
-                <input 
-                  type="text"
-                  value={setting.value}
-                  onChange={(e) => handleChange(index, e.target.value)}
-                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 sm:text-sm"
-                />
+                {renderSettingInput(setting, index)}
               </div>
               <button 
                 onClick={() => handleSave(index)}

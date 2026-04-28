@@ -3,90 +3,123 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import Link from 'next/link';
-import { UserRole } from '@/lib/types';
+import {
+  Users, Building2, UsersRound, Briefcase,
+  Calendar, Settings, ArrowRight, TrendingUp,
+} from 'lucide-react';
+
+const statCards = [
+  { key: 'users',    label: 'Utilisateurs',  href: '/admin/users',       icon: Users,      gradient: 'linear-gradient(135deg,#6366f1,#4f46e5)', shadow: 'rgba(99,102,241,0.35)' },
+  { key: 'depts',    label: 'Départements',  href: '/admin/departments',  icon: Building2,  gradient: 'linear-gradient(135deg,#0ea5e9,#0284c7)', shadow: 'rgba(14,165,233,0.35)' },
+  { key: 'teams',    label: 'Équipes',       href: '/admin/teams',        icon: UsersRound, gradient: 'linear-gradient(135deg,#10b981,#059669)', shadow: 'rgba(16,185,129,0.35)' },
+  { key: 'clients',  label: 'Clients',       href: '/admin/clients',      icon: Briefcase,  gradient: 'linear-gradient(135deg,#f59e0b,#d97706)', shadow: 'rgba(245,158,11,0.35)' },
+  { key: 'meetings', label: 'Réunions',      href: '/admin/meetings',     icon: Calendar,   gradient: 'linear-gradient(135deg,#ef4444,#dc2626)', shadow: 'rgba(239,68,68,0.35)' },
+  { key: 'settings', label: 'Paramètres',    href: '/admin/settings',     icon: Settings,   gradient: 'linear-gradient(135deg,#8b5cf6,#7c3aed)', shadow: 'rgba(139,92,246,0.35)' },
+];
+
+const quickActions = [
+  { label: 'Nouvel utilisateur',   href: '/admin/users',       color: '#6366f1' },
+  { label: 'Nouveau département',  href: '/admin/departments',  color: '#0ea5e9' },
+  { label: 'Nouvelle équipe',      href: '/admin/teams',        color: '#10b981' },
+  { label: 'Nouveau client',       href: '/admin/clients',      color: '#f59e0b' },
+];
 
 export default function AdminDashboard() {
-  const [stats, setStats] = useState({ users: 0, teams: 0, depts: 0 , meetings: 0, settings: 0, clients: 0});
+  const [stats, setStats] = useState<Record<string,number>>({ users:0, teams:0, depts:0, meetings:0, settings:0, clients:0 });
 
   useEffect(() => {
-    // Nos routes findAll sont accessibles aux ADMINs
-    api.get('/users').then(res => setStats(s => ({ ...s, users: res.data.length }))).catch(e => console.error(e));
-    api.get('/departments').then(res => setStats(s => ({ ...s, depts: res.data.length }))).catch(e => console.error(e));
-    api.get('/teams').then(res => setStats(s => ({ ...s, teams: res.data.length }))).catch(e => console.error(e));
-    api.get('/meetings').then(res => setStats(s => ({ ...s, meetings: res.data.length }))).catch(e => console.error(e));
-    api.get('/settings').then(res => setStats(s => ({ ...s, settings: res.data.length }))).catch(e => console.error(e));
-    api.get('/clients').then(res => setStats(s => ({ ...s, clients: res.data.length }))).catch(e => console.error(e));
+    api.get('/users').then(r => setStats(s => ({ ...s, users: r.data.length }))).catch(()=>{});
+    api.get('/departments').then(r => setStats(s => ({ ...s, depts: r.data.length }))).catch(()=>{});
+    api.get('/teams').then(r => setStats(s => ({ ...s, teams: r.data.length }))).catch(()=>{});
+    api.get('/meetings').then(r => setStats(s => ({ ...s, meetings: r.data.length }))).catch(()=>{});
+    api.get('/settings').then(r => setStats(s => ({ ...s, settings: r.data.length }))).catch(()=>{});
+    api.get('/clients').then(r => setStats(s => ({ ...s, clients: r.data.length }))).catch(()=>{});
   }, []);
 
   return (
-    <div className="p-8 bg-gray-50 min-h-screen">
-      <h1 className="text-3xl font-bold text-gray-800 mb-8">Backoffice Administration</h1>
-      
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-gray-500 text-sm font-medium">Utilisateurs</h3>
-          <p className="text-3xl font-bold text-gray-800">{stats.users}</p>
-          <Link href="/admin/users" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
-            Gérer les utilisateurs →
-          </Link>
-        </div>
-        
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-gray-500 text-sm font-medium">Départements</h3>
-          <p className="text-3xl font-bold text-gray-800">{stats.depts}</p>
-          <Link href="/admin/departments" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
-            Gérer les départements →
-          </Link>
-        </div>
-        
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-gray-500 text-sm font-medium">Équipes</h3>
-          <p className="text-3xl font-bold text-gray-800">{stats.teams}</p>
-          <Link href="/admin/teams" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
-            Gérer les équipes →
-          </Link>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-gray-500 text-sm font-medium">Clients</h3>
-          <p className="text-3xl font-bold text-gray-800">{stats.clients}</p>
-          <Link href="/admin/clients" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
-            Gérer les clients →
-          </Link>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-        <h3 className="text-gray-500 text-sm font-medium">Réunions</h3>
-        <p className="text-3xl font-bold text-gray-800">{stats.meetings}</p>
-        <Link href="/admin/meetings" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
-            Voir tout →
-        </Link>
-        </div>
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-        <h3 className="text-gray-500 text-sm font-medium">Paramètres</h3>
-        <p className="text-3xl font-bold text-gray-800">{stats.settings}</p>
-        <Link href="/admin/settings" className="text-blue-600 text-sm mt-2 inline-block hover:underline">
-            Voir tout →
-        </Link>
-        </div>
-      </div>
-      
+    <>
+      <style>{`
+        @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+        .au { animation: fadeUp 0.45s ease both; }
+        .stat-card { transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer; text-decoration: none; display:block; }
+        .stat-card:hover { transform: translateY(-4px); }
+        .qa-btn { transition: opacity 0.15s, transform 0.15s; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+        .qa-btn:hover { opacity:0.88; transform:translateY(-1px); }
+      `}</style>
 
-      <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-        <h2 className="text-lg font-bold text-gray-800 mb-4">Actions rapides</h2>
-        <div className="flex gap-4">
-          <Link 
-            href="/admin/users" 
-            className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700"
-          >
-            Créer un utilisateur
-          </Link>
-          <Link 
-            href="/admin/departments" 
-            className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md text-sm font-medium hover:bg-gray-300"
-          >
-            Créer un département
-          </Link>
+      <div style={{ padding: '36px 40px', maxWidth: 1200 }}>
+
+        {/* Header */}
+        <div className="au" style={{ marginBottom: 36 }}>
+          <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:6 }}>
+            <div style={{ width:4, height:28, borderRadius:4, background:'linear-gradient(180deg,#6366f1,#8b5cf6)' }} />
+            <h1 style={{ margin:0, fontSize:26, fontWeight:800, color:'#0f172a', letterSpacing:'-0.5px' }}>
+              Backoffice Administration
+            </h1>
+          </div>
+          <p style={{ margin:'0 0 0 16px', fontSize:14, color:'#64748b' }}>
+            Vue d'ensemble de toutes les ressources de la plateforme
+          </p>
+        </div>
+
+        {/* Stat cards grid */}
+        <div className="au" style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))', gap:20, marginBottom:32, animationDelay:'0.06s' }}>
+          {statCards.map(({ key, label, href, icon: Icon, gradient, shadow }) => (
+            <Link key={key} href={href} className="stat-card" style={{
+              borderRadius:18,
+              background:'#fff',
+              boxShadow: `0 4px 20px ${shadow.replace('0.35','0.12')}`,
+              overflow:'hidden',
+              border:'1px solid rgba(0,0,0,0.05)',
+            }}>
+              {/* Colored top bar */}
+              <div style={{ height:4, background:gradient }} />
+              <div style={{ padding:'20px 22px 22px' }}>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:16 }}>
+                  <div style={{
+                    width:44, height:44, borderRadius:12,
+                    background:gradient,
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    boxShadow:`0 4px 12px ${shadow}`,
+                  }}>
+                    <Icon size={20} color="#fff" />
+                  </div>
+                  <TrendingUp size={14} color="#94a3b8" />
+                </div>
+                <p style={{ margin:0, fontSize:36, fontWeight:800, color:'#0f172a', lineHeight:1 }}>
+                  {stats[key]}
+                </p>
+                <p style={{ margin:'6px 0 0', fontSize:13, color:'#64748b', fontWeight:500 }}>{label}</p>
+                <div style={{ display:'flex', alignItems:'center', gap:4, marginTop:14, color:'#6366f1', fontSize:12, fontWeight:600 }}>
+                  Gérer <ArrowRight size={12} />
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+
+        {/* Quick actions */}
+        <div className="au" style={{ animationDelay:'0.12s', background:'#fff', borderRadius:20, padding:'28px 32px', boxShadow:'0 2px 16px rgba(0,0,0,0.06)', border:'1px solid rgba(0,0,0,0.05)' }}>
+          <h2 style={{ margin:'0 0 20px', fontSize:16, fontWeight:700, color:'#0f172a' }}>
+            Actions rapides
+          </h2>
+          <div style={{ display:'flex', flexWrap:'wrap', gap:12 }}>
+            {quickActions.map(({ label, href, color }) => (
+              <Link key={href} href={href} className="qa-btn" style={{
+                padding:'10px 20px',
+                borderRadius:10,
+                fontSize:13.5, fontWeight:600,
+                color:'#fff',
+                background:color,
+                boxShadow:`0 4px 14px ${color}44`,
+                border:'none',
+              }}>
+                {label} <ArrowRight size={13} />
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

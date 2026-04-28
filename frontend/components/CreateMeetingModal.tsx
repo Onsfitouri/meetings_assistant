@@ -3,6 +3,7 @@
 import { useState, useRef } from 'react';
 import { X, Video, Upload, Link as LinkIcon, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 interface Props {
   isOpen: boolean;
@@ -20,59 +21,67 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
   const [file, setFile] = useState<File | null>(null);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const toast = useToast();
 
   if (!isOpen) return null;
 
   const handleCreateJitsi = async () => {
-    if (!title) return alert('Veuillez entrer un titre');
+    if (!title) {
+      toast.warning('Titre requis', 'Veuillez saisir un titre avant de démarrer la réunion.');
+      return;
+    }
     setIsLoading(true);
     try {
       const res = await api.post('/meetings', { title, platform: 'jitsi' });
       onSuccess(res.data.id);
-    } catch (e) { console.error(e); alert('Erreur création Jitsi'); } 
-    finally { setIsLoading(false); }
+    } catch (e) {
+      console.error(e);
+      toast.error('Échec de création', 'Impossible de créer la réunion Jitsi. Vérifiez que le serveur est accessible.');
+    } finally { setIsLoading(false); }
   };
 
   const handleJoinViaLink = async () => {
-    if (!meetingLink) return alert('Veuillez entrer un lien');
-    
-    // Extraction du nom de salle depuis l'URL (ex: https://meet.local/roomName -> roomName)
-    // Note: Pour les liens Zoom/Teams, il faudra une logique plus complexe plus tard
+    if (!meetingLink) {
+      toast.warning('Lien requis', 'Veuillez coller le lien de la réunion avant de continuer.');
+      return;
+    }
     try {
         const url = new URL(meetingLink);
-        const roomName = url.pathname.substring(1); // retire le premier /
-        
+        const roomName = url.pathname.substring(1);
         if (!roomName) throw new Error("Format d'URL invalide");
-        
         setIsLoading(true);
         const res = await api.post('/meetings', { 
             title: `Réunion externe: ${roomName}`, 
-            jitsiRoomName: roomName, // On force le nom pour qu'il corresponde
+            jitsiRoomName: roomName,
             platform: 'jitsi' 
         });
         onSuccess(res.data.id);
     } catch (e) {
-        alert("Format de lien invalide ou non supporté");
+        toast.error('Lien invalide', 'Le format du lien est invalide ou non supporté. Exemple : https://meet.local:8443/ma-salle');
     } finally { setIsLoading(false); }
   };
 
   const handleFileUpload = async () => {
-    if (!file || !title) return alert('Veuillez ajouter un titre et un fichier');
-    
+    if (!title) {
+      toast.warning('Titre requis', 'Veuillez saisir un titre pour identifier cet enregistrement.');
+      return;
+    }
+    if (!file) {
+      toast.warning('Fichier requis', 'Veuillez sélectionner un fichier audio ou vidéo à analyser.');
+      return;
+    }
     setIsLoading(true);
     const formData = new FormData();
     formData.append('file', file);
     formData.append('title', title);
-
     try {
-        // Endpoint à créer côté Backend (étape suivante)
         const res = await api.post('/meetings/upload', formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
         });
         onSuccess(res.data.id);
     } catch (e) {
         console.error(e);
-        alert("Erreur lors de l'import");
+        toast.error('Échec de l\'import', 'Une erreur est survenue lors de l\'importation du fichier. Vérifiez le format (MP3, MP4, WAV) et réessayez.');
     } finally {
         setIsLoading(false);
     }
@@ -80,6 +89,7 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
         {/* Header */}
         <div className="p-6 border-b flex justify-between items-center">

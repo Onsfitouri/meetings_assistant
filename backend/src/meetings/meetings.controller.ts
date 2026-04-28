@@ -94,4 +94,9 @@ export class MeetingsController {
 
     return meeting;
   }
+
+    @Get(':id/stats')
+    async getStats(@Param('id') id: string, @Req() req: RequestWithUser) {
+      return this.meetingsService.getMeetingStats(id, req.user);
+    }
 }

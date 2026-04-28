@@ -8,6 +8,8 @@ import {
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
   FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play
 } from 'lucide-react';
+import MeetingStats from '@/components/MeetingStats';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 // Import dynamique Jitsi
 const JitsiMeeting = dynamic(() => import('@jitsi/react-sdk').then(mod => mod.JitsiMeeting), {
@@ -39,8 +41,9 @@ export default function MeetingPage() {
   const { user } = useAuth();
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'transcription' | 'synthese' | 'actions'>('synthese');
+  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'synthese' | 'actions'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     const fetchMeeting = () => {
@@ -51,8 +54,11 @@ export default function MeetingPage() {
              console.error(err);
              // Si erreur 403 ou 404, on pourrait rediriger ou afficher un message clair
              if (err.response?.status === 403) {
-                 alert("Accès refusé : Vous n'êtes pas autorisé à voir cette réunion.");
-                 router.push('/dashboard');
+                 toast.error(
+                   'Accès refusé',
+                   "Vous n'êtes pas autorisé à consulter cette réunion."
+                 );
+                 setTimeout(() => router.push('/dashboard'), 1800);
              }
           })
           .finally(() => setIsLoading(false));
@@ -124,6 +130,7 @@ export default function MeetingPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       
       {/* HEADER */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
@@ -217,6 +224,12 @@ export default function MeetingPage() {
                 className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'transcription' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
               >
                 <FileText className="w-4 h-4"/> Transcription
+              </button>
+              <button 
+                onClick={() => setActiveTab('statics')}
+                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                <Users className="w-4 h-4"/> Statistiques
               </button>
             </div>
 
@@ -335,8 +348,20 @@ export default function MeetingPage() {
                           </span>
                           <p className="text-sm text-gray-800 mt-1">{line.text}</p>
                         </div>
+                        
                       </div>
                     ))
+                  )}
+                </div>
+              )}
+
+              {/* CONTENU: STATISTIQUES */}
+              {activeTab === 'statics' && (
+                <div>
+                  {meeting.recording?.diarization ? (
+                    <MeetingStats meetingId={meeting.id} />
+                  ) : (
+                    <p className="text-center text-gray-400 py-10">Aucune donnée de statistiques disponible.</p>
                   )}
                 </div>
               )}

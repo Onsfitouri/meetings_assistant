@@ -80,4 +80,63 @@ export class MeetingsService {
     async updateStatus(id: string, status: MeetingStatus): Promise<void> {
         await this.meetingRepository.update(id, { status });
     }
+      // src/meetings/meetings.service.ts
+
+    async getMeetingStats(id: string, user: User) {
+        // 1. Récupérer la réunion (vérifie aussi les droits d'accès via findOne)
+        const meeting = await this.findOne(id,user);
+
+        // 2. Vérifier si on a les données nécessaires
+        if (!meeting.recording || !meeting.recording.diarization) {
+        return { 
+            totalDuration: 0, 
+            speakers: [], 
+            speakerCount: 0,
+            message: "Aucune donnée de diarization disponible pour cette réunion." 
+        };
+        }
+
+        // 3. Parser le JSON de diarization
+        // Format attendu : [{ speaker: "SPEAKER_00", start: 0.0, end: 5.2 }, ...]
+        let segments;
+        try {
+        segments = JSON.parse(meeting.recording.diarization);
+        } catch (e) {
+        throw new Error('Impossible de lire les données de diarization');
+        }
+
+        if (!Array.isArray(segments)) {
+        return { totalDuration: 0, speakers: [], speakerCount: 0 };
+        }
+
+        // 4. Calculer les durées
+        const speakerStats: { [key: string]: number } = {};
+        let totalDuration = 0;
+
+        segments.forEach((seg: any) => {
+        const duration = seg.end - seg.start;
+        const speaker = seg.speaker || 'Inconnu';
+        
+        if (duration > 0) {
+            speakerStats[speaker] = (speakerStats[speaker] || 0) + duration;
+            totalDuration += duration;
+        }
+        });
+
+        // 5. Formater les résultats pour le Frontend
+        const speakers = Object.keys(speakerStats).map(speaker => ({
+        speaker,
+        duration: Math.round(speakerStats[speaker]), // en secondes
+        percentage: totalDuration > 0 ? parseFloat(((speakerStats[speaker] / totalDuration) * 100).toFixed(1)) : 0
+        }));
+
+        // Trier par celui qui parle le plus
+        speakers.sort((a, b) => b.duration - a.duration);
+
+        return {
+        totalDuration: Math.round(totalDuration),
+        speakers,
+        speakerCount: speakers.length
+        };
+    }
 }

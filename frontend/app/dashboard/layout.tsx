@@ -19,7 +19,7 @@ const navItems = [
   { name: 'Équipes', href: '/dashboard/teams', icon: Users },
   { name: 'Rapports', href: '/dashboard/reports', icon: FileText },
   { name: 'Paramètres', href: '/dashboard/settings', icon: Settings },
-  { name: 'Mon Profil', href: '/profile', icon: User }, 
+  { name: 'Mon Profil', href: '/dashboard/profile', icon: User },
 ];
 
 export default function DashboardLayout({
@@ -40,7 +40,7 @@ export default function DashboardLayout({
         
         <nav className="flex-1 p-4 space-y-2">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
             
             return (
               <Link
@@ -61,15 +61,16 @@ export default function DashboardLayout({
 
         {/* User Profile Section */}
         <div className="p-4 border-t border-slate-700">
-          <div className="flex items-center gap-3 mb-4 px-2">
-            <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center font-bold">
-              {user?.name?.charAt(0) || 'U'}
+          <Link href="/dashboard/profile" className="flex items-center gap-3 mb-4 px-2 rounded-lg hover:bg-slate-800 transition-colors py-1 no-underline">
+            <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-full flex items-center justify-center font-bold text-sm shadow-lg">
+              {user?.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || 'U'}
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium truncate">{user?.name}</p>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold truncate text-white">{user?.name}</p>
               <p className="text-xs text-slate-400 truncate">{user?.role}</p>
             </div>
-          </div>
+            <User className="w-4 h-4 text-slate-500 flex-shrink-0" />
+          </Link>
           <button 
             onClick={logout}
             className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 hover:bg-red-600 rounded-lg text-sm transition-colors"
