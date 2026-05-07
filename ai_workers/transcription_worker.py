@@ -67,8 +67,6 @@ def convert_audio_optimized(input_path: str, output_path: str):
     subprocess.run(command, check=True, capture_output=True)
     return output_path
 
-import soundfile as sf
-import torch
 
 def run_diarization(audio_path: str):
     print("Diarization started (Soundfile Loading Mode)...")
@@ -108,63 +106,9 @@ def run_diarization(audio_path: str):
     print(f"Diarization finished: {len(segments)} segments.")
     return segments
 
-def transcribe_with_diarization(audio_path: str, segments: list):
-    """
-    Transcription optimisée : On utilise les segments pour guider Whisper.
-    """
-    print("Transcription starting...")
-    audio, sr = sf.read(audio_path, dtype='float32')
-    
-    # Si soundfile a chargé en stéréo, on prend juste le premier canal
-    if len(audio.shape) > 1:
-        audio = audio[:, 0]
-    full_transcript = []
-
-    for seg in segments:
-        start_idx = int(seg['start'] * 16000)
-        end_idx = int(seg['end'] * 16000)
-        chunk = audio[start_idx:end_idx]
-
-        if len(chunk) < 1600: # Trop court pour être traité
-            continue
-
-        # Utilisation du modèle faster-whisper sur le chunk
-        # beam_size=1 pour la vitesse max sur CPU (5 pour plus de qualité)
-        whisper_segments, _ = model.transcribe(chunk, beam_size=1)
-        
-        text = " ".join([s.text for s in whisper_segments]).strip()
-        if text:
-            full_transcript.append(f"{seg['speaker']}: {text}")
-
-    return "\n".join(full_transcript)
 
 
 
-def merge_consecutive_speakers(transcript: str):
-    """Nettoie le texte pour éviter les répétitions de noms."""
-    lines = transcript.split('\n')
-    if not lines: return ""
-    
-    merged = []
-    last_speaker = None
-    current_text = []
-
-    for line in lines:
-        if ": " not in line: continue
-        speaker, text = line.split(": ", 1)
-        
-        if speaker == last_speaker:
-            current_text.append(text)
-        else:
-            if last_speaker:
-                merged.append(f"{last_speaker}: {' '.join(current_text)}")
-            last_speaker = speaker
-            current_text = [text]
-            
-    if last_speaker:
-        merged.append(f"{last_speaker}: {' '.join(current_text)}")
-        
-    return "\n".join(merged)
 
 def process_job(job_data):
     recording_id = job_data.get('recordingId')
@@ -198,31 +142,55 @@ def process_job(job_data):
         )
 
         # 5. Alignement des segments Whisper avec les Speakers de Pyannote
-        full_transcript = []
+        raw_segments = []
         for w_seg in whisper_segments:
-            # On prend le milieu du segment pour identifier le speaker
-            mid_time = (w_seg.start + w_seg.end) / 2
-            speaker = "Inconnu"
-            
+            center_time = (w_seg.start + w_seg.end) / 2
+            speaker = "UNKNOWN"
             for d_seg in diar_segments:
-                if d_seg['start'] <= mid_time <= d_seg['end']:
+                if d_seg['start'] <= center_time <= d_seg['end']:
                     speaker = d_seg['speaker']
                     break
             
-            full_transcript.append(f"{speaker}: {w_seg.text.strip()}")
+            text = w_seg.text.strip()
+            if text:
+                raw_segments.append({
+                    "start": round(w_seg.start, 2),
+                    "end": round(w_seg.end, 2),
+                    "speaker": speaker,
+                    "text": text
+                })
 
-        # 6. Fusion des répliques consécutives
-        final_text = merge_consecutive_speakers("\n".join(full_transcript))
+        # 6. FUSION des segments consécutifs du même speaker
+        enriched_segments = []
+        if raw_segments:
+            current_seg = raw_segments[0].copy()
+            
+            for next_seg in raw_segments[1:]:
+                # Si c'est le même speaker et que l'écart est raisonnable (ex: < 3 secondes)
+                # On fusionne le texte
+                if next_seg['speaker'] == current_seg['speaker'] and (next_seg['start'] - current_seg['end'] < 3.0):
+                    current_seg['text'] += " " + next_seg['text']
+                    current_seg['end'] = next_seg['end']
+                else:
+                    # Nouveau speaker ou longue pause, on valide le segment précédent
+                    enriched_segments.append(current_seg)
+                    current_seg = next_seg.copy()
+            
+            # Ne pas oublier le dernier segment
+            enriched_segments.append(current_seg)
+
+        final_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in enriched_segments])
+        unique_speakers = list(set([s['speaker'] for s in enriched_segments]))
+        
         print(f"Transcription done (length: {len(final_text)})")
         
         # 7. Envoi à NestJS
-        unique_speakers = list(set(s['speaker'] for s in diar_segments))
         response = requests.patch(
             f"{NESTJS_API_URL}/recordings/{recording_id}/transcription",
             json={
                 'transcription': final_text,
                 'speakers': unique_speakers,
-                'diarization': diar_segments,
+                'diarization': enriched_segments, # Now contains 'text'
             },
             timeout=30
         )

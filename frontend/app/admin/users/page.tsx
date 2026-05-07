@@ -40,7 +40,7 @@ export default function AdminUsersPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ name:'', email:'', password:'', role: UserRole.EMPLOYEE, teamId:'' });
+  const [formData, setFormData] = useState({ name:'', email:'', role: UserRole.EMPLOYEE, teamId:'' });
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<{ open: boolean; id: string; name: string }>({ open: false, id: '', name: '' });
   const toast = useToast();
@@ -64,15 +64,14 @@ export default function AdminUsersPage() {
     } catch(e){console.error(e);}
   };
 
-  const openCreate = () => { setIsEditMode(false); setCurrentUserId(null); setFormData({name:'',email:'',password:'',role:UserRole.EMPLOYEE,teamId:''}); setIsModalOpen(true); };
-  const openEdit = (u: UserItem) => { setIsEditMode(true); setCurrentUserId(u.id); setFormData({name:u.name,email:u.email,password:'',role:u.role,teamId:u.team?.id||''}); setIsModalOpen(true); };
+  const openCreate = () => { setIsEditMode(false); setCurrentUserId(null); setFormData({name:'',email:'',role:UserRole.EMPLOYEE,teamId:''}); setIsModalOpen(true); };
+  const openEdit = (u: UserItem) => { setIsEditMode(true); setCurrentUserId(u.id); setFormData({name:u.name,email:u.email,role:u.role,teamId:u.team?.id||''}); setIsModalOpen(true); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true);
     try {
       if (isEditMode && currentUserId) {
-        const { password, ...payload } = formData;
-        await api.patch(`/users/${currentUserId}`, password ? formData : payload);
+        await api.patch(`/users/${currentUserId}`, formData);
       } else {
         await api.post('/users', formData);
       }
@@ -255,7 +254,6 @@ export default function AdminUsersPage() {
             <form onSubmit={handleSubmit} style={{ display:'flex', flexDirection:'column', gap:14 }}>
               {[{icon:User, label:'Nom complet', name:'name', type:'text', placeholder:'Jean Dupont'},
                 {icon:Mail, label:'Email', name:'email', type:'email', placeholder:'jean@example.com'},
-                {icon:Lock, label:`Mot de passe${isEditMode?' (laisser vide pour ne pas changer)':''}`, name:'password', type:'password', placeholder:'••••••••'},
               ].map(({icon:Icon,label,name,type,placeholder})=>(
                 <div key={name}>
                   <label style={{ fontSize:12.5, fontWeight:600, color:'#374151', display:'block', marginBottom:5 }}>{label}</label>
@@ -264,7 +262,7 @@ export default function AdminUsersPage() {
                     <input className="inp" type={type} placeholder={placeholder}
                       value={(formData as any)[name]}
                       onChange={e=>setFormData({...formData,[name]:e.target.value})}
-                      required={name!=='password'||!isEditMode}
+                      required
                       style={{ ...inputStyle, paddingLeft:32 }}
                     />
                   </div>

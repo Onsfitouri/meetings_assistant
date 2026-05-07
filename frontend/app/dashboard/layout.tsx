@@ -10,11 +10,13 @@ import {
   Settings, 
   LogOut,
   FileText,
-  User
+  User,
+  Sparkles
 } from 'lucide-react';
 
 const navItems = [
   { name: 'Tableau de bord', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Assistant AI', href: '/dashboard/assistant', icon: Sparkles },
   { name: 'Réunions', href: '/dashboard/meetings', icon: Calendar },
   { name: 'Équipes', href: '/dashboard/teams', icon: Users },
   { name: 'Rapports', href: '/dashboard/reports', icon: FileText },

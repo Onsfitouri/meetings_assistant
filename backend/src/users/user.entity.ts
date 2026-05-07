@@ -50,6 +50,12 @@ export class User {
   @Column({ default: true })
   isActive: boolean;
 
+  @Column({ type: 'text', nullable: true })
+  setupToken: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  setupTokenExpires: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

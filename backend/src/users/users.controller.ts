@@ -6,22 +6,24 @@ import { Roles } from '../auth/roles.decorator';
 import { UserRole } from './role.enum';
 
 @Controller('users')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get()
   @Roles(UserRole.ADMIN)
   findAll() {
     return this.usersService.findAll();
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get(':id')
   @Roles(UserRole.ADMIN)
   findOne(@Param('id') id: string) {
     return this.usersService.findById(id);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Post()
   @Roles(UserRole.ADMIN)
   create(@Body() body: { 
@@ -35,6 +37,7 @@ export class UsersController {
     return this.usersService.create(body);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   update(@Param('id') id: string, @Body() body: { 
@@ -47,10 +50,21 @@ export class UsersController {
   }) {
     return this.usersService.update(id, body);
   }
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Delete(':id')
   @Roles(UserRole.ADMIN)
   remove(@Param('id') id: string) {
     return this.usersService.remove(id);
+  }
+
+  @Get('setup/:token')
+  verifyToken(@Param('token') token: string) {
+    return this.usersService.verifySetupToken(token);
+  }
+
+  @Post('setup/:token')
+  setupAccount(@Param('token') token: string, @Body() body: { password: string }) {
+    return this.usersService.setupAccount(token, body.password);
   }
 }
 

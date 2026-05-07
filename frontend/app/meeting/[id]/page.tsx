@@ -6,9 +6,10 @@ import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
-  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play
+  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
+import MeetingAssistant from '@/components/MeetingAssistant';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 // Import dynamique Jitsi
@@ -32,6 +33,13 @@ interface Meeting {
     status: string;
     semanticAnalysis: string; 
     diarization: string;
+    segments?: {
+      id: string;
+      speaker: string;
+      startTime: number;
+      endTime: number;
+      text: string;
+    }[];
   } | null;
 }
 
@@ -41,8 +49,10 @@ export default function MeetingPage() {
   const { user } = useAuth();
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'synthese' | 'actions'>('synthese');
+  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'synthese' | 'actions' | 'assistant'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  //const videoRef = (window as any).videoRef || { current: null }; // Hack for keeping reference if needed, but let's use standard useRef
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const toast = useToast();
 
   useEffect(() => {
@@ -99,6 +109,21 @@ export default function MeetingPage() {
     if (!speakersJson) return 0;
     try { return JSON.parse(speakersJson).length; } 
     catch { return 0; }
+  };
+
+  const formatTimestamp = (seconds: number) => {
+    const min = Math.floor(seconds / 60);
+    const sec = Math.floor(seconds % 60);
+    return `${min}:${sec.toString().padStart(2, '0')}`;
+  };
+
+  const seekTo = (time: number) => {
+    if (videoElement) {
+        videoElement.currentTime = time;
+        videoElement.play();
+        // Scroll video into view if it's not visible
+        videoElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   };
 
   const getInitials = (name: string) => name.substring(0, 2).toUpperCase();
@@ -192,6 +217,7 @@ export default function MeetingPage() {
               <span className="ml-auto text-gray-400">{formatDuration(meeting.recording.duration)}</span>
           </div>
           <video 
+            ref={(el) => setVideoElement(el)}
             controls 
             className="w-full max-h-[450px] bg-black"
             src={streamUrl} // ON UTILISE L'URL SIGNÉE ICI
@@ -230,6 +256,12 @@ export default function MeetingPage() {
                 className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
               >
                 <Users className="w-4 h-4"/> Statistiques
+              </button>
+              <button 
+                onClick={() => setActiveTab('assistant')}
+                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'assistant' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+              >
+                <MessageSquare className="w-4 h-4"/> Assistant IA
               </button>
             </div>
 
@@ -332,23 +364,34 @@ export default function MeetingPage() {
               {/* CONTENU: TRANSCRIPTION */}
               {activeTab === 'transcription' && (
                 <div className="space-y-4">
-                  {transcriptionLines.length === 0 ? (
-                    <p className="text-center text-gray-400 py-10">Aucune transcription disponible.</p>
+                  {(!meeting.recording?.segments || meeting.recording.segments.length === 0) ? (
+                    <p className="text-center text-gray-400 py-10">Aucune transcription détaillée disponible.</p>
                   ) : (
-                    transcriptionLines.map((line, index) => (
-                      <div key={index} className="flex gap-3">
+                    meeting.recording.segments.map((segment, index) => (
+                      <div 
+                        key={segment.id} 
+                        onClick={() => seekTo(segment.startTime)}
+                        className="group flex gap-3 p-2 rounded-lg hover:bg-blue-50 transition cursor-pointer border border-transparent hover:border-blue-100"
+                      >
                         <div className="flex-shrink-0 pt-1">
-                          <div className={`w-8 h-8 rounded-full ${speakerColors[line.speaker] || speakerColors.default} flex items-center justify-center text-white text-xs font-bold`}>
-                            {getInitials(line.speaker)}
+                          <div className={`w-10 h-10 rounded-full ${speakerColors[segment.speaker] || speakerColors.default} flex items-center justify-center text-white text-xs font-bold shadow-sm`}>
+                            {getInitials(segment.speaker)}
+                          </div>
+                          <div className="text-[10px] text-gray-400 text-center mt-1 font-mono">
+                            {formatTimestamp(segment.startTime)}
                           </div>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-lg border flex-1">
-                          <span className={`font-bold text-sm ${speakerColors[line.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`}>
-                            {line.speaker}
-                          </span>
-                          <p className="text-sm text-gray-800 mt-1">{line.text}</p>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`}>
+                              {segment.speaker}
+                            </span>
+                            <span className="opacity-0 group-hover:opacity-100 transition text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                <Play className="w-2 h-2 fill-current"/> Écouter
+                            </span>
+                          </div>
+                          <p className="text-sm text-gray-800 leading-relaxed">{segment.text}</p>
                         </div>
-                        
                       </div>
                     ))
                   )}
@@ -365,6 +408,12 @@ export default function MeetingPage() {
                   )}
                 </div>
               )}
+              {/* CONTENU: ASSISTANT */}
+              {activeTab === 'assistant' && meeting.recording && (
+                <div className="max-w-2xl mx-auto">
+                  <MeetingAssistant recordingId={meeting.recording.id} />
+                </div>
+              )}
 
             </div>
           </div>
@@ -373,4 +422,5 @@ export default function MeetingPage() {
       </main>
     </div>
   );
+
 }

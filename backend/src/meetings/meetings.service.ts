@@ -51,7 +51,14 @@ export class MeetingsService {
     async findOne(id: string, user: User): Promise<Meeting> {
         const meeting = await this.meetingRepository.findOne({
             where: { id },
-            relations: ['team', 'organizer', 'recording'],
+            relations: ['team', 'organizer', 'recording', 'recording.segments'],
+            order: {
+                recording: {
+                    segments: {
+                        startTime: 'ASC'
+                    }
+                }
+            }
         });
 
         if (!meeting) throw new NotFoundException('Réunion non trouvée');
@@ -138,5 +145,21 @@ export class MeetingsService {
         speakers,
         speakerCount: speakers.length
         };
+    }
+
+    async remove(id: string, user: User): Promise<void> {
+        // Seul l'admin peut supprimer n'importe quelle réunion (ou l'organisateur)
+        // Dans le cadre du backoffice admin, on vérifie surtout le rôle admin
+        const meeting = await this.meetingRepository.findOne({ where: { id } });
+        
+        if (!meeting) {
+            throw new NotFoundException(`Réunion #${id} non trouvée`);
+        }
+
+        if (user.role !== UserRole.ADMIN && meeting.organizer?.id !== user.id) {
+            throw new ForbiddenException('Vous n\'avez pas les droits pour supprimer cette réunion');
+        }
+
+        await this.meetingRepository.delete(id);
     }
 }
