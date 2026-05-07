@@ -1,5 +1,4 @@
-// src/meetings/meetings.controller.ts
-import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException, Delete } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MeetingsService } from './meetings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -98,5 +97,10 @@ export class MeetingsController {
     @Get(':id/stats')
     async getStats(@Param('id') id: string, @Req() req: RequestWithUser) {
       return this.meetingsService.getMeetingStats(id, req.user);
+    }
+
+    @Delete(':id')
+    async remove(@Param('id') id: string, @Req() req: RequestWithUser) {
+      return this.meetingsService.remove(id, req.user);
     }
 }

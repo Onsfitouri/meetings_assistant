@@ -5,13 +5,16 @@ import * as bcrypt from 'bcryptjs';
 import { User } from './user.entity';
 import { UserRole } from './role.enum';
 import { Department } from '../departments/department.entity';
-import { Team } from '../teams/team.entity'; 
+import { Team } from '../teams/team.entity';
+import { MailerService } from '../mailer/mailer.service';
+import * as crypto from 'crypto';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private userRepository: Repository<User>,
+    private mailerService: MailerService,
   ) { }
 
   async create(data: {
@@ -21,9 +24,9 @@ export class UsersService {
     role?: UserRole;
     googleId?: string;
     avatar?: string;
-    jobTitle?: string;    
-    departmentId?: string;  
-    teamId?: string;      
+    jobTitle?: string;
+    departmentId?: string;
+    teamId?: string;
   }): Promise<User> {
     const existing = await this.userRepository.findOne({ where: { email: data.email } });
     if (existing) throw new ConflictException('Email already exists');
@@ -41,7 +44,22 @@ export class UsersService {
     if (teamId) {
       user.team = { id: teamId } as Team;
     }
-    return this.userRepository.save(user);
+
+    // --- NEW: Account Invitation Logic ---
+    const token = crypto.randomBytes(32).toString('hex');
+    user.setupToken = token;
+    // Expire dans 24 heures
+    user.setupTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    user.isActive = false; // Désactivé jusqu'à ce que le mot de passe soit configuré
+
+    const savedUser = await this.userRepository.save(user);
+
+    // Envoi de l'email (en arrière-plan pour ne pas bloquer l'admin)
+    this.mailerService.sendInvitationEmail(savedUser, token).catch(err => {
+      console.error('Failed to send invitation email:', err);
+    });
+
+    return savedUser;
   }
 
   async findByEmail(email: string): Promise<User | null> {
@@ -62,7 +80,7 @@ export class UsersService {
     return bcrypt.compare(password, user.password);
   }
   async findByGoogleId(googleId: string): Promise<User | null> {
-  return this.userRepository.findOne({ where: { googleId } });
+    return this.userRepository.findOne({ where: { googleId } });
   }
 
   async update(id: string, data: Partial<User> & { departmentId?: string; teamId?: string }): Promise<User> {
@@ -90,9 +108,35 @@ export class UsersService {
 
     return this.userRepository.save(user);
   }
-  
+
   async remove(id: string): Promise<void> {
     const user = await this.findById(id);
     await this.userRepository.remove(user);
-  }   
+  }
+
+  async verifySetupToken(token: string): Promise<User> {
+    const user = await this.userRepository.findOne({
+      where: { setupToken: token },
+      relations: ['team', 'department']
+    });
+
+    if (!user) throw new NotFoundException('Lien d\'invitation invalide.');
+
+    if (!user.setupTokenExpires || user.setupTokenExpires < new Date()) {
+      throw new ConflictException('Le lien d\'invitation a expiré.');
+    }
+
+    return user;
+  }
+
+  async setupAccount(token: string, password: string): Promise<void> {
+    const user = await this.verifySetupToken(token);
+
+    user.password = await bcrypt.hash(password, 10);
+    user.setupToken = null;
+    user.setupTokenExpires = null;
+    user.isActive = true;
+
+    await this.userRepository.save(user);
+  }
 }

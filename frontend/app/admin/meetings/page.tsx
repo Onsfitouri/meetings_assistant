@@ -1,8 +1,9 @@
 'use client';
-
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { Calendar, Search } from 'lucide-react';
+import { Calendar, Search, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 interface Meeting {
   id: string; title: string; status: string;
@@ -28,6 +29,8 @@ export default function AdminMeetingsPage() {
   const [filtered, setFiltered] = useState<Meeting[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string, title: string } | null>(null);
+  const toast = useToast();
 
   useEffect(() => { fetchMeetings(); }, []);
   useEffect(() => {
@@ -43,13 +46,29 @@ export default function AdminMeetingsPage() {
     catch(e){console.error(e);} finally { setLoading(false); }
   };
 
+  const handleDelete = async () => {
+    if (!confirmDelete) return;
+    try {
+      await api.delete(`/meetings/${confirmDelete.id}`);
+      setMeetings(prev => prev.filter(m => m.id !== confirmDelete.id));
+      toast.success('Réunion supprimée', `La réunion "${confirmDelete.title}" a été supprimée avec succès.`);
+    } catch (e) {
+      console.error(e);
+      toast.error('Erreur', 'Impossible de supprimer la réunion.');
+    } finally {
+      setConfirmDelete(null);
+    }
+  };
+
   return (
     <>
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       <style>{`
         @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
         .au{animation:fadeUp 0.4s ease both}
         .tr-row:hover td{background:#fafbff!important}
         .inp:focus{border-color:#ef4444!important;box-shadow:0 0 0 3px rgba(239,68,68,0.08);background:#fff!important}
+        .btn-delete:hover{background:#fee2e2!important;color:#dc2626!important;transform:scale(1.1)}
       `}</style>
 
       <div style={{ padding:'36px 40px' }}>
@@ -79,7 +98,7 @@ export default function AdminMeetingsPage() {
             <table style={{ width:'100%', borderCollapse:'collapse' }}>
               <thead>
                 <tr style={{ background:'#f8fafc' }}>
-                  {['Titre','Organisateur','Équipe','Statut','Date'].map(h => (
+                  {['Titre','Organisateur','Équipe','Statut','Date','Actions'].map(h => (
                     <th key={h} style={{ padding:'13px 20px', fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'0.06em', textAlign:'left', borderBottom:'1px solid #f1f5f9' }}>{h}</th>
                   ))}
                 </tr>
@@ -105,17 +124,37 @@ export default function AdminMeetingsPage() {
                       <td style={{ padding:'14px 20px', fontSize:13, color:'#64748b', borderBottom:'1px solid #f8fafc' }}>
                         {new Date(m.createdAt).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', year:'numeric' })}
                       </td>
+                      <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
+                        <button 
+                          onClick={() => setConfirmDelete({ id: m.id, title: m.title })}
+                          className="btn-delete"
+                          style={{ border:'none', background:'transparent', color:'#94a3b8', padding:6, borderRadius:8, cursor:'pointer', transition:'all 0.2s' }}
+                          title="Supprimer la réunion"
+                        >
+                          <Trash2 size={16}/>
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
                 {filtered.length === 0 && (
-                  <tr><td colSpan={5} style={{ padding:48, textAlign:'center', color:'#94a3b8', fontSize:13 }}>Aucune réunion trouvée.</td></tr>
+                  <tr><td colSpan={6} style={{ padding:48, textAlign:'center', color:'#94a3b8', fontSize:13 }}>Aucune réunion trouvée.</td></tr>
                 )}
               </tbody>
             </table>
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={handleDelete}
+        title="Supprimer la réunion"
+        message={`Êtes-vous sûr de vouloir supprimer la réunion "${confirmDelete?.title}" ? Cette action est irréversible et supprimera également les enregistrements associés.`}
+        confirmLabel="Supprimer"
+        danger
+      />
     </>
   );
 }

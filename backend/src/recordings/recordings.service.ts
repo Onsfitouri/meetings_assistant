@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { Recording, RecordingStatus } from './recording.entity';
+import { TranscriptSegment } from './transcript-segment.entity';
 import { Meeting } from '../meetings/meeting.entity';
 import { MeetingStatus } from '../meetings/meeting.entity';
 
@@ -14,6 +15,9 @@ export class RecordingsService {
         @InjectRepository(Recording)
         private recordingRepository: Repository<Recording>,
 
+        @InjectRepository(TranscriptSegment)
+        private segmentRepository: Repository<TranscriptSegment>,
+
         @InjectQueue('transcription')
         private transcriptionQueue: Queue,
 
@@ -22,9 +26,19 @@ export class RecordingsService {
 
         @InjectQueue('semantic')
         private semanticQueue: Queue,
+
+        @InjectQueue('vectorize')
+        private vectorizeQueue: Queue,
     ) { }
 
-    async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string,meetingId?: string): Promise<Recording> {
+    async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string, meetingId?: string): Promise<Recording> {
+        // --- NEW: Check for duplicates first ---
+        const existing = await this.recordingRepository.findOne({ where: { sessionId } });
+        if (existing) {
+            this.logger.log(`Recording for session ${sessionId} already exists, skipping creation.`);
+            return existing;
+        }
+
         // Sauvegarder en base
         const recording = this.recordingRepository.create({
             sessionId,
@@ -54,15 +68,79 @@ export class RecordingsService {
         await this.recordingRepository.update(id, { status });
     }
 
-    async updateTranscription(id: string, transcription: string, speakers?: string[], diarization?: any[]): Promise<void> {
+    async updateTranscription(id: string, transcription: string, speakers?: string[], diarization?: any): Promise<void> {
+        this.logger.log(`[DEBUG] Received transcription update for recording ${id}`);
+        this.logger.log(`[DEBUG] Diarization type: ${typeof diarization}, isArray: ${Array.isArray(diarization)}`);
+
+        // 1. Update recording status and basic info
         await this.recordingRepository.update(id, {
             transcription,
             speakers: speakers ? JSON.stringify(speakers) : undefined,
-            diarization: diarization ? JSON.stringify(diarization) : undefined,
+            diarization: diarization ? (typeof diarization === 'string' ? diarization : JSON.stringify(diarization)) : undefined,
             status: RecordingStatus.TRANSCRIBED,
         });
 
-        // Publier dans la queue summary
+        // 2. Save granular segments
+        let segmentsToSave = diarization;
+
+        if (typeof diarization === 'string') {
+            try {
+                segmentsToSave = JSON.parse(diarization);
+            } catch (e) {
+                this.logger.error(`Failed to parse diarization string: ${e.message}`);
+                segmentsToSave = [];
+            }
+        }
+
+        if (segmentsToSave && Array.isArray(segmentsToSave) && segmentsToSave.length > 0) {
+            try {
+                // Clear existing segments (essential for re-processing)
+                await this.segmentRepository.delete({ recordingId: id });
+
+                const entities = segmentsToSave.map(seg => ({
+                    recordingId: id,
+                    speaker: seg.speaker || 'Inconnu',
+                    startTime: seg.start || 0,
+                    endTime: seg.end || 0,
+                    text: seg.text || '',
+                }));
+
+                await this.segmentRepository.save(entities);
+                this.logger.log(`[SUCCESS] Saved ${entities.length} transcript segments for recording ${id}`);
+
+                // --- NEW: Trigger Vectorization for RAG ---
+                try {
+                    // Fetch recording with meeting to get metadata
+                    const recordingWithMeeting = await this.recordingRepository.findOne({
+                        where: { id },
+                        relations: ['meeting'],
+                    });
+
+                    const meetingMetadata = {
+                        meetingTitle: recordingWithMeeting?.meeting?.title || 'Réunion sans titre',
+                        meetingDate: recordingWithMeeting?.meeting?.startTime 
+                            ? new Date(recordingWithMeeting.meeting.startTime).toISOString().split('T')[0] 
+                            : new Date().toISOString().split('T')[0],
+                        participantsCount: speakers ? speakers.length : 0,
+                    };
+
+                    await this.vectorizeQueue.add('vectorize', { 
+                        recordingId: id, 
+                        segments: segmentsToSave,
+                        ...meetingMetadata
+                    });
+                    this.logger.log(`Recording ${id} queued for vectorization (RAG) with metadata: ${JSON.stringify(meetingMetadata)}`);
+                } catch (err) {
+                    this.logger.warn(`Redis unavailable – vectorization job not queued: ${err.message}`);
+                }
+            } catch (err) {
+                this.logger.error(`Error saving transcript segments: ${err.message}`);
+            }
+        } else {
+            this.logger.warn(`No segments found in diarization payload for recording ${id}`);
+        }
+
+        // 3. Publier dans les queues summary/semantic
         try {
             await this.summaryQueue.add('summarize', { recordingId: id, transcription });
             await this.semanticQueue.add('analyze', { recordingId: id, transcription });
@@ -76,7 +154,15 @@ export class RecordingsService {
     }
 
     async findOne(id: string): Promise<Recording> {
-        const recording = await this.recordingRepository.findOne({ where: { id } });
+        const recording = await this.recordingRepository.findOne({
+            where: { id },
+            relations: ['segments'],
+            order: {
+                segments: {
+                    startTime: 'ASC'
+                }
+            }
+        });
         if (!recording) {
             throw new NotFoundException(`Recording #${id} not found`);
         }
@@ -91,7 +177,7 @@ export class RecordingsService {
 
         console.log(`Summary saved for recording: ${id}`);
         // On récupère l'enregistrement pour trouver l'ID de la réunion liée
-        const recording = await this.recordingRepository.findOne({ 
+        const recording = await this.recordingRepository.findOne({
             where: { id },
             relations: ['meeting'] // On charge la relation
         });
@@ -99,11 +185,11 @@ export class RecordingsService {
         if (recording?.meeting) {
             // On récupère un repository pour la Meeting (sans injecter tout le service pour éviter les boucles)
             const meetingRepo = this.recordingRepository.manager.getRepository(Meeting);
-            
-            await meetingRepo.update(recording.meeting.id, { 
-            status: MeetingStatus.PROCESSED 
+
+            await meetingRepo.update(recording.meeting.id, {
+                status: MeetingStatus.PROCESSED
             });
-            
+
             this.logger.log(`Meeting ${recording.meeting.id} status updated to PROCESSED`);
         }
     }

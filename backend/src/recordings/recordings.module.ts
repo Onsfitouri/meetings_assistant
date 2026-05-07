@@ -4,14 +4,16 @@ import { BullModule } from '@nestjs/bull';
 import { RecordingsController } from './recordings.controller';
 import { RecordingsService } from './recordings.service';
 import { Recording } from './recording.entity';
+import { TranscriptSegment } from './transcript-segment.entity';
 import { MinioService } from '../minio/minio.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Recording, MinioService]),
+    TypeOrmModule.forFeature([Recording, TranscriptSegment]),
     BullModule.registerQueue({ name: 'transcription' }),
     BullModule.registerQueue({ name: 'summary' }),
     BullModule.registerQueue({ name: 'semantic' }),
+    BullModule.registerQueue({ name: 'vectorize' }),
   ],
   controllers: [RecordingsController],
   providers: [RecordingsService, MinioService],

@@ -41,6 +41,18 @@ services:
     networks:
       - meet.jitsi
 
+  # 4. Vector Database (ChromaDB)
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: pfe-chroma
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./chroma_data:/chroma/chroma
+    networks:
+      - meet.jitsi
+
 networks:
   meet.jitsi:
     external: true

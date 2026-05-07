@@ -13,6 +13,8 @@ import { DepartmentsModule } from './departments/departments.module';
 import { TeamsModule } from './teams/teams.module';
 import { SettingsModule } from './settings/settings.module';
 import { ClientsModule } from './clients/clients.module';
+import { AssistantModule } from './assistant/assistant.module';
+import { MailerModule } from './mailer/mailer.module';
 
 @Module({
   imports: [
@@ -55,6 +57,8 @@ import { ClientsModule } from './clients/clients.module';
     TeamsModule,
     SettingsModule,
     ClientsModule,
+    AssistantModule,
+    MailerModule,
   ],
   controllers: [AppController],
   providers: [AppService],
