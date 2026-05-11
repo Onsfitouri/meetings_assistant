@@ -1,5 +1,5 @@
 // src/meetings/meeting.entity.ts
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, OneToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, OneToOne, JoinColumn, ManyToMany, JoinTable } from 'typeorm';
 import { Team } from '../teams/team.entity';
 import { User } from '../users/user.entity';
 import { Recording } from '../recordings/recording.entity';
@@ -39,6 +39,15 @@ export class Meeting {
   @ManyToOne(() => User, { eager: true })
   @JoinColumn()
   organizer: User;
+
+  // Participants invités à la réunion
+  @ManyToMany(() => User, { eager: true })
+  @JoinTable({
+    name: 'meeting_participants',
+    joinColumn: { name: 'meeting_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'user_id', referencedColumnName: 'id' }
+  })
+  participants: User[];
 
   // Lien vers l'enregistrement (1 Meeting = 1 Recording Jitsi)
   // Nullable car la réunion peut être créée avant que l'enregistrement ne soit prêt

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { X, Video, Upload, Link as LinkIcon, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props) {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'jitsi' | 'upload' | 'link'>('jitsi');
   const [isLoading, setIsLoading] = useState(false);
   
@@ -19,9 +21,25 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
   const [title, setTitle] = useState('');
   const [meetingLink, setMeetingLink] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [participants, setParticipants] = useState<any[]>([]);
+  const [selectedParticipants, setSelectedParticipants] = useState<string[]>([]);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
+
+  useEffect(() => {
+    if (isOpen) {
+      api.get('/users/team')
+        .then(res => setParticipants(res.data.filter((p: any) => p.id !== user?.id)))
+        .catch(err => console.error("Erreur chargement équipe", err));
+    }
+  }, [isOpen, user]);
+
+  const toggleParticipant = (id: string) => {
+    setSelectedParticipants(prev => 
+      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -32,7 +50,11 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
     }
     setIsLoading(true);
     try {
-      const res = await api.post('/meetings', { title, platform: 'jitsi' });
+      const res = await api.post('/meetings', { 
+        title, 
+        platform: 'jitsi',
+        participantIds: selectedParticipants 
+      });
       onSuccess(res.data.id);
     } catch (e) {
       console.error(e);
@@ -74,6 +96,7 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
     const formData = new FormData();
     formData.append('file', file);
     formData.append('title', title);
+    selectedParticipants.forEach(id => formData.append('participantIds[]', id));
     try {
         const res = await api.post('/meetings/upload', formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
@@ -128,6 +151,30 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
                             placeholder="Ex: Revue de Sprint #14"
                             className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none"
                         />
+                    </div>
+                    {/* Participant Selection */}
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Inviter des participants</label>
+                        <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-2 bg-gray-50">
+                            {participants.length > 0 ? (
+                                participants.map(p => (
+                                    <label key={p.id} className="flex items-center gap-3 p-2 hover:bg-white rounded border border-transparent hover:border-gray-200 cursor-pointer transition">
+                                        <input 
+                                            type="checkbox" 
+                                            checked={selectedParticipants.includes(p.id)}
+                                            onChange={() => toggleParticipant(p.id)}
+                                            className="w-4 h-4 text-blue-600 rounded border-gray-300"
+                                        />
+                                        <div>
+                                            <p className="text-sm font-medium text-gray-800">{p.name}</p>
+                                            <p className="text-[11px] text-gray-500">{p.jobTitle || 'Membre'}</p>
+                                        </div>
+                                    </label>
+                                ))
+                            ) : (
+                                <p className="text-xs text-gray-400 text-center py-4">Aucun autre membre dans votre équipe.</p>
+                            )}
+                        </div>
                     </div>
                     <button onClick={handleCreateJitsi} disabled={isLoading} className="w-full py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2">
                         {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : 'Démarrer la réunion'}

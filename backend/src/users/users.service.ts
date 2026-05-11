@@ -76,6 +76,13 @@ export class UsersService {
     return this.userRepository.find();
   }
 
+  async findByTeam(teamId: string): Promise<User[]> {
+    return this.userRepository.find({
+      where: { team: { id: teamId } },
+      select: ['id', 'name', 'email', 'avatar', 'jobTitle']
+    });
+  }
+
   async validatePassword(user: User, password: string): Promise<boolean> {
     return bcrypt.compare(password, user.password);
   }

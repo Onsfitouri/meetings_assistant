@@ -5,6 +5,7 @@ import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { AssistantChat, ChatStatus } from './assistant-chat.entity';
 import { User } from '../users/user.entity';
+import { RecordingsService } from '../recordings/recordings.service';
 
 @Injectable()
 export class AssistantService {
@@ -16,9 +17,17 @@ export class AssistantService {
 
     @InjectQueue('chat')
     private chatQueue: Queue,
+
+    private recordingsService: RecordingsService,
   ) {}
 
   async ask(user: User, question: string, recordingId?: string): Promise<AssistantChat> {
+    // Vérification de l'accès à la recording (si spécifiée)
+    if (recordingId) {
+      await this.recordingsService.findOne(recordingId, user);
+      // findOne lancera une ForbiddenException ou NotFoundException si accès refusé
+    }
+
     const chat = this.chatRepository.create({
       question,
       user,

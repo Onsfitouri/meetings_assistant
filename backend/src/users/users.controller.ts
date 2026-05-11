@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards, Post, Body, Patch, Delete } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, Post, Body, Patch, Delete, Req } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -14,6 +14,13 @@ export class UsersController {
   @Roles(UserRole.ADMIN)
   findAll() {
     return this.usersService.findAll();
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('team')
+  findTeamMembers(@Req() req) {
+    if (!req.user.team) return [];
+    return this.usersService.findByTeam(req.user.team.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
