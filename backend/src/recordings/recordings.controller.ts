@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Body, UseGuards, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Param, Patch, Body, UseGuards, NotFoundException, Req } from '@nestjs/common';
 import { RecordingsService } from './recordings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles} from '../auth/roles.decorator';
@@ -16,15 +16,15 @@ export class RecordingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
   @Get()
-  findAll() {
-    return this.recordingsService.findAll();
+  findAll(@Req() req) {
+    return this.recordingsService.findAll(req.user);
   }
   
   @UseGuards(JwtAuthGuard, RolesGuard) // On applique la protection ici
   @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.recordingsService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req) {
+    return this.recordingsService.findOne(id, req.user);
   }
 
   @Patch(':id/transcription')
@@ -53,8 +53,9 @@ export class RecordingsController {
   }
 
   @Get(':id/stream')
-  async getStreamUrl(@Param('id') id: string) {
-    const recording = await this.recordingsService.findOne(id);
+  @UseGuards(JwtAuthGuard)
+  async getStreamUrl(@Param('id') id: string, @Req() req) {
+    const recording = await this.recordingsService.findOne(id, req.user);
     if (!recording || !recording.minioUrl) {
       throw new NotFoundException('Enregistrement non trouvé');
     }

@@ -5,53 +5,79 @@ import { Repository } from 'typeorm';
 import { Meeting, MeetingStatus } from './meeting.entity';
 import { User } from '../users/user.entity'; 
 import { UserRole } from '../users/role.enum';
+import { MailerService } from '../mailer/mailer.service';
+import { In } from 'typeorm';
 
 @Injectable()
 export class MeetingsService {
     constructor(
         @InjectRepository(Meeting)
         private meetingRepository: Repository<Meeting>,
+
+        private mailerService: MailerService,
     ) { }
 
     // --- Méthodes pour le Controller (API Frontend) ---
 
-    async create(user: User, data: Partial<Meeting>): Promise<Meeting> {
+    async create(user: User, data: Partial<Meeting> & { participantIds?: string[] }): Promise<Meeting> {
+        const { participantIds, ...meetingData } = data;
+        
+        let participants: User[] = [];
+        if (participantIds && participantIds.length > 0) {
+            // On récupère les utilisateurs pour les attacher à la réunion
+            // On pourrait injecter UsersService, mais ici on va utiliser le manager direct ou In
+            participants = await this.meetingRepository.manager.getRepository(User).find({
+                where: { id: In(participantIds) }
+            });
+        }
+
         const meeting = this.meetingRepository.create({
-            ...data,
+            ...meetingData,
             organizer: user,
             team: user.team, // Par défaut, la réunion appartient à l'équipe de l'organisateur
             status: MeetingStatus.SCHEDULED,
-            // Génération simple d'un nom de salle unique
             jitsiRoomName: `room-${Date.now()}`, 
             jitsiRoomUrl: `https://meet.local:8443/room-${Date.now()}`,
+            participants: participants
         });
-        return this.meetingRepository.save(meeting);
+
+        const savedMeeting = await this.meetingRepository.save(meeting);
+
+        // Envoyer les invitations par email
+        if (participants.length > 0) {
+            participants.forEach(participant => {
+                this.mailerService.sendMeetingInvitation(participant, savedMeeting).catch(err => {
+                    console.error(`Failed to send meeting invitation to ${participant.email}:`, err);
+                });
+            });
+        }
+
+        return savedMeeting;
     }
 
     async findAll(user: User): Promise<Meeting[]> {
         // Si Admin : voit tout
         if (user.role === UserRole.ADMIN) {
             return this.meetingRepository.find({ 
-                relations: ['team', 'organizer', 'recording'] 
+                relations: ['team', 'organizer', 'recording', 'participants'] 
             });
         }
 
-        // Si Employé / Team Lead : voit uniquement les réunions de son équipe
-        if (user.team) {
-            return this.meetingRepository.find({
-                where: { team: { id: user.team.id } },
-                relations: ['team', 'organizer', 'recording'],
-            });
-        }
-
-        // Si pas d'équipe et pas admin (ex: RH non assigné) : rien
-        return [];
+        // Si Employé / Team Lead : voit les réunions de son équipe OU celles où il est participant
+        return this.meetingRepository.find({
+            where: [
+                { team: { id: user.team?.id } },
+                { participants: { id: user.id } },
+                { organizer: { id: user.id } }
+            ],
+            relations: ['team', 'organizer', 'recording', 'participants'],
+        });
     }
 
     async findOne(id: string, user: User): Promise<Meeting> {
         const meeting = await this.meetingRepository.findOne({
             where: { id },
-            relations: ['team', 'organizer', 'recording', 'recording.segments'],
+            relations: ['team', 'organizer', 'recording', 'recording.segments', 'participants'],
             order: {
                 recording: {
                     segments: {
@@ -67,8 +93,9 @@ export class MeetingsService {
         const isAdmin = user.role === UserRole.ADMIN;
         const isTeamMember = user.team && meeting.team && user.team.id === meeting.team.id;
         const isOrganizer = meeting.organizer && meeting.organizer.id === user.id;
+        const isParticipant = meeting.participants?.some(p => p.id === user.id);
 
-        if (!isAdmin && !isTeamMember && !isOrganizer) {
+        if (!isAdmin && !isTeamMember && !isOrganizer && !isParticipant) {
             throw new ForbiddenException('Vous n\'avez pas accès à cette réunion');
         }
 

@@ -58,7 +58,8 @@ export class MeetingsController {
     // 1. Créer la Meeting en base
     const meeting = await this.meetingsService.create(req.user, {
       title: body.title || 'Réunion Importée',
-      status: MeetingStatus.IN_PROGRESS, // Statut direct à "En cours de traitement"
+      status: MeetingStatus.IN_PROGRESS,
+      participantIds: body.participantIds || [], // FormData might send this
     });
 
     // 2. Préparer le nom du fichier pour MinIO

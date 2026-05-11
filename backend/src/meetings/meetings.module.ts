@@ -4,10 +4,13 @@ import { MeetingsService } from './meetings.service';
 import { Meeting } from './meeting.entity';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RecordingsModule } from '../recordings/recordings.module';
+import { MailerModule } from '../mailer/mailer.module';
+
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Meeting]), // 2. Enregistrer l'entité ici
+    TypeOrmModule.forFeature([Meeting]),
     RecordingsModule,
+    MailerModule,
   ],
   controllers: [MeetingsController],
   providers: [MeetingsService],

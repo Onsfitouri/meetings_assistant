@@ -1,12 +1,13 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { Recording, RecordingStatus } from './recording.entity';
 import { TranscriptSegment } from './transcript-segment.entity';
-import { Meeting } from '../meetings/meeting.entity';
-import { MeetingStatus } from '../meetings/meeting.entity';
+import { Meeting, MeetingStatus } from '../meetings/meeting.entity';
+import { User } from '../users/user.entity';
+import { UserRole } from '../users/role.enum';
 
 @Injectable()
 export class RecordingsService {
@@ -149,24 +150,53 @@ export class RecordingsService {
         }
     }
 
-    async findAll(): Promise<Recording[]> {
-        return this.recordingRepository.find();
+    async findAll(user: User): Promise<Recording[]> {
+        // Admin voit tout
+        if (user.role === UserRole.ADMIN) {
+            return this.recordingRepository.find({
+                relations: ['meeting', 'meeting.team']
+            });
+        }
+
+        // Employé / Team Lead : voit uniquement les recordings de son équipe
+        if (user.team) {
+            return this.recordingRepository.find({
+                where: {
+                    meeting: {
+                        team: { id: user.team.id }
+                    }
+                },
+                relations: ['meeting', 'meeting.team']
+            });
+        }
+
+        return [];
     }
 
-    async findOne(id: string): Promise<Recording> {
+    async findOne(id: string, user: User): Promise<Recording> {
         const recording = await this.recordingRepository.findOne({
             where: { id },
-            relations: ['segments'],
+            relations: ['segments', 'meeting', 'meeting.team'],
             order: {
                 segments: {
                     startTime: 'ASC'
                 }
             }
         });
+
         if (!recording) {
             throw new NotFoundException(`Recording #${id} not found`);
         }
-        return recording; // ✅ guaranteed to be Recording here
+
+        // Vérification des droits d'accès
+        const isAdmin = user.role === UserRole.ADMIN;
+        const isTeamMember = user.team && recording.meeting?.team && user.team.id === recording.meeting.team.id;
+        
+        if (!isAdmin && !isTeamMember) {
+            throw new ForbiddenException('Vous n\'avez pas accès à cet enregistrement');
+        }
+
+        return recording;
     }
 
     async updateSummary(id: string, summary: any): Promise<void> {
