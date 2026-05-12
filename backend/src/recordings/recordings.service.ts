@@ -49,15 +49,19 @@ export class RecordingsService {
         });
         await this.recordingRepository.save(recording);
 
-        // Publier dans la queue transcription
+        // Publier dans la queue transcription avec un timeout (lockDuration) de 15 minutes
         try {
             await this.transcriptionQueue.add('transcribe', {
                 recordingId: recording.id,
                 sessionId,
                 minioUrl,
                 objectKey,
+            }, {
+                jobId: `transcribe-${recording.id}`, // Évite les doublons de job
+                timeout: 15 * 60 * 1000, // 15 minutes en ms
+                attempts: 1
             });
-            this.logger.log(`Recording ${recording.id} queued for transcription`);
+            this.logger.log(`Recording ${recording.id} queued for transcription (15min lock)`);
         } catch (err) {
             this.logger.warn(`Redis unavailable – transcription job not queued: ${err.message}`);
         }
@@ -150,9 +154,9 @@ export class RecordingsService {
         }
     }
 
-    async findAll(user: User): Promise<Recording[]> {
-        // Admin voit tout
-        if (user.role === UserRole.ADMIN) {
+    async findAll(user?: User): Promise<Recording[]> {
+        // Si pas d'utilisateur (appel interne) ou admin : on voit tout
+        if (!user || user.role === UserRole.ADMIN) {
             return this.recordingRepository.find({
                 relations: ['meeting', 'meeting.team']
             });

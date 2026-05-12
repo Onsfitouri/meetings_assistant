@@ -4,9 +4,8 @@ import time
 import requests
 from redis import Redis
 from dotenv import load_dotenv
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_mistralai import ChatMistralAI, MistralAIEmbeddings
 from langchain_chroma import Chroma
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.documents import Document
 
@@ -24,10 +23,10 @@ CHROMA_PORT = os.getenv('CHROMA_PORT', '8000')
 NESTJS_API_URL = os.getenv('NESTJS_API_URL')
 
 # --- Initialisation LangChain ---
-print("Using HuggingFace Inference API for Embeddings (MiniLM-L12)...")
-embeddings = HuggingFaceEndpointEmbeddings(
-    model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    huggingfacehub_api_token=os.getenv('HF_TOKEN')
+print(f"Using Mistral AI Embeddings ({os.getenv('MISTRAL_EMBEDDING_MODEL', 'mistral-embed')})...")
+embeddings = MistralAIEmbeddings(
+    mistral_api_key=os.getenv('MISTRAL_API_KEY'),
+    model=os.getenv('MISTRAL_EMBEDDING_MODEL', 'mistral-embed')
 )
 
 print("Connecting to ChromaDB...")
@@ -37,9 +36,9 @@ vector_db = Chroma(
     persist_directory="./chroma_data",
 )
 
-llm = ChatGroq(
-    api_key=os.getenv('GROQ_API_KEY'),
-    model=os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile'),
+llm = ChatMistralAI(
+    mistral_api_key=os.getenv('MISTRAL_API_KEY'),
+    model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
     temperature=0.3
 )
 
@@ -120,14 +119,13 @@ def process_ingestion(job_data: dict):
 
     documents = []
     for seg in segments:
-        # Création d'un document LangChain pour chaque segment
         doc = Document(
             page_content=f"{seg['speaker']}: {seg['text']}",
             metadata={
                 "recordingId": recording_id,
                 "speaker": seg['speaker'],
-                "startTime": seg['start'],
-                "endTime": seg['end'],
+                "startTime": seg.get('start', 0),
+                "endTime": seg.get('end', 0),
                 "meetingTitle": meeting_title,
                 "meetingDate": meeting_date,
                 "participantsCount": participants_count
@@ -167,10 +165,7 @@ def process_chat(job_data: dict):
     
     # 2. Recherche de similarité
     try:
-        # On augmente k pour avoir plus de contexte
         docs = vector_db.similarity_search(question, k=15, filter=filters if filters else None)
-        
-        # Si aucun résultat avec filtres, on réessaie sans filtres au cas où le LLM se soit trompé
         if not docs and filters and not explicit_recording_id:
             print("No results with filters, retrying without filters...")
             docs = vector_db.similarity_search(question, k=15)
@@ -194,32 +189,34 @@ def process_chat(job_data: dict):
     context_text = "\n\n".join(context_parts)
 
     # 4. Appel LLM
-    chain = chat_prompt | llm
-    response = chain.invoke({
-        "context": context_text,
-        "question": question
-    })
+    try:
+        chain = chat_prompt | llm
+        response = chain.invoke({
+            "context": context_text,
+            "question": question
+        })
 
-    # 5. Envoyer la réponse à NestJS
-    requests.post(
-        f"{NESTJS_API_URL}/assistant/callback",
-        json={
-            "chatId": chat_id,
-            "answer": response.content,
-            "sources": [d.metadata for d in docs]
-        },
-        timeout=30
-    )
-    print("Chat response sent back to NestJS")
+        # 5. Envoyer la réponse à NestJS
+        requests.post(
+            f"{NESTJS_API_URL}/assistant/callback",
+            json={
+                "chatId": chat_id,
+                "answer": response.content,
+                "sources": [d.metadata for d in docs]
+            },
+            timeout=30
+        )
+        print("Chat response sent back to NestJS")
+    except Exception as e:
+        print(f"Error in process_chat: {e}")
 
 # --- Main Loop ---
 
 def main():
-    print("Vector Worker started, waiting for jobs...")
+    print(f"Vector Worker started (Mistral AI), waiting for jobs...")
 
     while True:
         try:
-            # Écouter les queues vectorize et chat
             job = redis_client.blpop(
                 ['bull:vectorize:wait', 'bull:chat:wait'],
                 timeout=5

@@ -13,8 +13,6 @@ export class RecordingsController {
     private readonly recordingsService: RecordingsService, 
     private readonly minioService: MinioService) { }
   
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
   @Get()
   findAll(@Req() req) {
     return this.recordingsService.findAll(req.user);

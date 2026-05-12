@@ -5,7 +5,7 @@ import requests
 import re
 from redis import Redis
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
+from langchain_mistralai import ChatMistralAI
 from langchain_core.prompts import ChatPromptTemplate
 
 load_dotenv()
@@ -19,14 +19,14 @@ redis_client = Redis(
 
 NESTJS_API_URL = os.getenv('NESTJS_API_URL')
 
-# Initialiser Groq
-llm = ChatGroq(
-    api_key=os.getenv('GROQ_API_KEY'),
-    model=os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile'),
+# Initialiser Mistral AI
+llm = ChatMistralAI(
+    mistral_api_key=os.getenv('MISTRAL_API_KEY'),
+    model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
     temperature=0.3
 )
 
-#cleaning function to remove ```json ... ``` or ``` ... ``` from LLM responses
+# cleaning function to remove ```json ... ``` or ``` ... ``` from LLM responses
 def clean_json_response(text: str) -> str:
     text = re.sub(r'```(?:json)?\s*', '', text)
     text = text.replace('```', '')
@@ -86,49 +86,53 @@ def process_summary(job_data: dict):
     print(f"Processing summary for recording: {recording_id}")
 
     # Appel LLM
-    chain = summary_prompt | llm
-    response = chain.invoke({'transcription': transcription})
-    result = json.loads(clean_json_response(response.content))
+    try:
+        chain = summary_prompt | llm
+        response = chain.invoke({'transcription': transcription})
+        result = json.loads(clean_json_response(response.content))
 
-    print(f"Summary generated: {result['summary'][:100]}...")
+        print(f"Summary generated for recording: {recording_id}")
 
-    # Envoyer à NestJS
-    requests.patch(
-        f"{NESTJS_API_URL}/recordings/{recording_id}/summary",
-        json=result,
-        timeout=30
-    )
-    print(f"Summary saved for recording: {recording_id}")
+        # Envoyer à NestJS
+        requests.patch(
+            f"{NESTJS_API_URL}/recordings/{recording_id}/summary",
+            json=result,
+            timeout=30
+        )
+        print(f"Summary saved for recording: {recording_id}")
+    except Exception as e:
+        print(f"Error in process_summary: {e}")
 
 def process_semantic(job_data: dict):
     recording_id = job_data.get('recordingId')
     transcription = job_data.get('transcription')
     
     print(f"Processing semantic analysis for recording: {recording_id}")
-    
 
     # Appel LLM
-    chain = semantic_prompt | llm
-    response = chain.invoke({'transcription': transcription})
-    print("RAW RESPONSE:", response.content)
-    result = json.loads(clean_json_response(response.content.strip()))
+    try:
+        chain = semantic_prompt | llm
+        response = chain.invoke({'transcription': transcription})
+        result = json.loads(clean_json_response(response.content.strip()))
 
-    print(f"Semantic analysis done: topics={result['main_topics']}")
+        print(f"Semantic analysis done for recording: {recording_id}")
 
-    # Envoyer à NestJS
-    requests.patch(
-        f"{NESTJS_API_URL}/recordings/{recording_id}/semantic",
-        json=result,
-        timeout=30
-    )
-    print(f"Semantic analysis saved for recording: {recording_id}")
+        # Envoyer à NestJS
+        requests.patch(
+            f"{NESTJS_API_URL}/recordings/{recording_id}/semantic",
+            json=result,
+            timeout=30
+        )
+        print(f"Semantic analysis saved for recording: {recording_id}")
+    except Exception as e:
+        print(f"Error in process_semantic: {e}")
 
 # ========================
 # MAIN LOOP
 # ========================
 
 def main():
-    print("LLM Worker started, waiting for jobs...")
+    print(f"LLM Worker started (Mistral AI), waiting for jobs...")
 
     while True:
         try:
@@ -160,7 +164,7 @@ def main():
             print("LLM Worker stopped")
             break
         except Exception as e:
-            print(f"Worker error: {e}")
+            print(f"Worker loop error: {e}")
             time.sleep(2)
 
 if __name__ == '__main__':
