@@ -4,9 +4,8 @@ import time
 import requests
 from redis import Redis
 from dotenv import load_dotenv
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_mistralai import ChatMistralAI, MistralAIEmbeddings
 from langchain_chroma import Chroma
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.documents import Document
 
@@ -24,10 +23,10 @@ CHROMA_PORT = os.getenv('CHROMA_PORT', '8000')
 NESTJS_API_URL = os.getenv('NESTJS_API_URL')
 
 # --- Initialisation LangChain ---
-print("Using HuggingFace Inference API for Embeddings (MiniLM-L12)...")
-embeddings = HuggingFaceEndpointEmbeddings(
-    model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    huggingfacehub_api_token=os.getenv('HF_TOKEN')
+print(f"Using Mistral AI Embeddings ({os.getenv('MISTRAL_EMBEDDING_MODEL', 'mistral-embed')})...")
+embeddings = MistralAIEmbeddings(
+    mistral_api_key=os.getenv('MISTRAL_API_KEY'),
+    model=os.getenv('MISTRAL_EMBEDDING_MODEL', 'mistral-embed')
 )
 
 print("Connecting to ChromaDB...")
@@ -37,9 +36,9 @@ vector_db = Chroma(
     persist_directory="./chroma_data",
 )
 
-llm = ChatGroq(
-    api_key=os.getenv('GROQ_API_KEY'),
-    model=os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile'),
+llm = ChatMistralAI(
+    mistral_api_key=os.getenv('MISTRAL_API_KEY'),
+    model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
     temperature=0.3
 )
 
@@ -120,14 +119,13 @@ def process_ingestion(job_data: dict):
 
     documents = []
     for seg in segments:
-        # Création d'un document LangChain pour chaque segment
         doc = Document(
             page_content=f"{seg['speaker']}: {seg['text']}",
             metadata={
                 "recordingId": recording_id,
                 "speaker": seg['speaker'],
-                "startTime": seg['start'],
-                "endTime": seg['end'],
+                "startTime": seg.get('start', 0),
+                "endTime": seg.get('end', 0),
                 "meetingTitle": meeting_title,
                 "meetingDate": meeting_date,
                 "participantsCount": participants_count
@@ -150,36 +148,87 @@ def process_ingestion(job_data: dict):
                 print(f"Failed to index segments after {max_retries} attempts: {e}")
                 raise e
 
+def get_all_meetings_summary():
+    """Récupère la liste de toutes les réunions depuis l'API NestJS pour aider le RAG global."""
+    try:
+        # On utilise l'URL de l'API interne
+        response = requests.get(f"{NESTJS_API_URL}/recordings", timeout=5)
+        if response.status_code == 200:
+            meetings = response.json()
+            if not isinstance(meetings, list):
+                return ""
+            summary = "LISTE RÉELLE DE TOUTES LES RÉUNIONS DANS LA BASE :\n"
+            for m in meetings:
+                title = m.get('title') or "Sans titre"
+                date = m.get('createdAt', '').split('T')[0]
+                summary += f"- {title} (ID: {m.get('id')}, Date: {date})\n"
+            return summary
+    except Exception as e:
+        print(f"Note: Impossible de récupérer le catalogue des réunions : {e}")
+    return ""
+
 def process_chat(job_data: dict):
     question = job_data.get('question')
     chat_id = job_data.get('chatId') 
 
     print(f"Processing chat query: {question}")
 
-    # 1. Extraction des filtres
+    # 1. Extraction des filtres (Sécurité + Contexte)
     explicit_recording_id = job_data.get('recordingId')
-    
+    allowed_ids = job_data.get('allowedRecordingIds', [])
+    is_admin = job_data.get('isAdmin', False)
+
+    security_filter = None
+    if not is_admin:
+        # Sécurité : Liste blanche d'IDs autorisés pour cet utilisateur
+        if allowed_ids:
+            security_filter = {"recordingId": {"$in": allowed_ids}}
+        else:
+            # Si aucune réunion n'est autorisée, on force un filtre vide qui ne trouvera rien
+            security_filter = {"recordingId": "NONE_AUTHORIZED"}
+
+    # Filtres sémantiques (extraits de la question ou explicites)
+    context_filters = None
     if explicit_recording_id:
-        print(f"Targeting specific recording: {explicit_recording_id}")
-        filters = {"recordingId": explicit_recording_id}
+        context_filters = {"recordingId": explicit_recording_id}
     else:
-        filters = extract_filters(question)
+        context_filters = extract_filters(question)
     
-    # 2. Recherche de similarité
+    # Fusion des filtres via $and si nécessaire
+    final_filter = None
+    if security_filter and context_filters:
+        # On vérifie si context_filters ne contredit pas la sécurité
+        final_filter = {"$and": [security_filter, context_filters]}
+    elif security_filter:
+        final_filter = security_filter
+    elif context_filters:
+        final_filter = context_filters
+
+    # 2. Recherche de similarité (MMR pour la diversité)
     try:
-        # On augmente k pour avoir plus de contexte
-        docs = vector_db.similarity_search(question, k=15, filter=filters if filters else None)
+        search_k = 15 if explicit_recording_id else 40
+        print(f"Searching with k={search_k} | Filter: {final_filter}")
         
-        # Si aucun résultat avec filtres, on réessaie sans filtres au cas où le LLM se soit trompé
-        if not docs and filters and not explicit_recording_id:
-            print("No results with filters, retrying without filters...")
-            docs = vector_db.similarity_search(question, k=15)
+        docs = vector_db.max_marginal_relevance_search(
+            question, 
+            k=search_k, 
+            fetch_k=100,
+            filter=final_filter
+        )
     except Exception as e:
         print(f"Search error: {e}")
-        docs = vector_db.similarity_search(question, k=15)
+        docs = []
     
     # 3. Préparation du contexte
     context_parts = []
+    
+    # AJOUT : Si recherche globale, on injecte le catalogue réel des réunions
+    if not explicit_recording_id:
+        keywords = ["réunion", "liste", "quelles", "titre", "combien", "existe", "accés"]
+        if any(word in question.lower() for word in keywords):
+            catalog = get_all_meetings_summary()
+            if catalog:
+                context_parts.append(catalog)
     for d in docs:
         m = d.metadata
         title = m.get('meetingTitle', 'Sans titre')
@@ -194,32 +243,34 @@ def process_chat(job_data: dict):
     context_text = "\n\n".join(context_parts)
 
     # 4. Appel LLM
-    chain = chat_prompt | llm
-    response = chain.invoke({
-        "context": context_text,
-        "question": question
-    })
+    try:
+        chain = chat_prompt | llm
+        response = chain.invoke({
+            "context": context_text,
+            "question": question
+        })
 
-    # 5. Envoyer la réponse à NestJS
-    requests.post(
-        f"{NESTJS_API_URL}/assistant/callback",
-        json={
-            "chatId": chat_id,
-            "answer": response.content,
-            "sources": [d.metadata for d in docs]
-        },
-        timeout=30
-    )
-    print("Chat response sent back to NestJS")
+        # 5. Envoyer la réponse à NestJS
+        requests.post(
+            f"{NESTJS_API_URL}/assistant/callback",
+            json={
+                "chatId": chat_id,
+                "answer": response.content,
+                "sources": [d.metadata for d in docs]
+            },
+            timeout=30
+        )
+        print("Chat response sent back to NestJS")
+    except Exception as e:
+        print(f"Error in process_chat: {e}")
 
 # --- Main Loop ---
 
 def main():
-    print("Vector Worker started, waiting for jobs...")
+    print(f"Vector Worker started (Mistral AI), waiting for jobs...")
 
     while True:
         try:
-            # Écouter les queues vectorize et chat
             job = redis_client.blpop(
                 ['bull:vectorize:wait', 'bull:chat:wait'],
                 timeout=5

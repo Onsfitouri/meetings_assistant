@@ -4,18 +4,10 @@ import json
 import time
 import tempfile
 import requests
-#import whisper
-import torch
-import soundfile as sf
-import numpy as np
-import subprocess
-from faster_whisper import WhisperModel
-from pyannote.audio import Pipeline
+from mistralai.client import Mistral
 from redis import Redis
 from minio import Minio
 from dotenv import load_dotenv
-#import torchaudio
-
 
 sys.stdout.reconfigure(encoding='utf-8')
 load_dotenv()
@@ -36,79 +28,68 @@ minio_client = Minio(
 )
 
 NESTJS_API_URL = os.getenv('NESTJS_API_URL')
-HF_TOKEN = os.getenv('HF_TOKEN')
+MISTRAL_API_KEY = os.getenv('MISTRAL_API_KEY')
+TRANSCRIPTION_MODEL = os.getenv('MISTRAL_TRANSCRIPTION_MODEL', 'voxtral-mini-latest')
 
-# --- Chargement des modèles optimisés pour CPU ---
-print("Loading Faster-Whisper model (INT8 quantization for CPU)...")
-# 'int8' permet de diviser la consommation RAM par 2 et d'accélérer le CPU
-model = WhisperModel("small", device="cpu", compute_type="int8")
+if not MISTRAL_API_KEY:
+    print("CRITICAL: MISTRAL_API_KEY is not set!")
+    sys.exit(1)
 
-print("Loading diarization pipeline...")
-diarization_pipeline = Pipeline.from_pretrained(
-    "pyannote/speaker-diarization-3.1",
-    token=HF_TOKEN
+mistral_client = Mistral(
+    api_key=MISTRAL_API_KEY,
+    timeout_ms=600000 # 600 000 ms = 10 minutes
 )
-print("Diarization pipeline loaded!")
-# On force le pipeline sur CPU
-diarization_pipeline.to(torch.device("cpu"))
 
-# --- Fonctions Utilitaires ---
+import subprocess
 
-def convert_audio_optimized(input_path: str, output_path: str):
-    """Extraction audio ultra-rapide sans flux vidéo et rééchantillonnage natif."""
+def consolidate_speakers(segments):
+    """Utilise Mistral Large pour fusionner les locuteurs qui sont en réalité la même personne."""
+    if not segments:
+        return {}
+
+    # On prend un échantillon (max 120 segments) pour l'analyse
+    sample_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in segments[:120]])
+    
+    prompt = f"""
+    Analyse cette transcription de réunion et identifie si plusieurs identifiants de locuteurs (speaker_1, speaker_2, etc.) appartiennent en réalité à la même personne.
+    Base-toi sur le contexte, les noms cités, les présentations, et la continuité du dialogue.
+
+    Transcription :
+    {sample_text}
+
+    Réponds UNIQUEMENT avec un JSON de mapping au format : {{"speaker_doublon": "speaker_principal"}}.
+    Exemple : {{"speaker_4": "speaker_3"}} signifie que speaker_4 est en fait speaker_3.
+    Si aucune fusion n'est nécessaire, réponds {{}}.
+    """
+
+    try:
+        response = mistral_client.chat.complete(
+            model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
+            messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"}
+        )
+        mapping = json.loads(response.choices[0].message.content)
+        if mapping:
+            print(f"Intelligence Artificielle : Fusion des locuteurs détectée : {mapping}")
+        return mapping
+    except Exception as e:
+        print(f"Note: Échec de la consolidation intelligente (pas grave) : {e}")
+        return {}
+
+def convert_audio_for_mistral(input_path: str, output_path: str):
+    """Compresse l'audio pour accélérer l'upload vers Mistral."""
+    print(f"Compressing audio...")
     command = [
         "ffmpeg", "-i", input_path,
-        "-vn",              # Ignore la vidéo (gain de CPU énorme)
-        "-ac", "1",         # Mono (obligatoire pour diarisation)
-        "-ar", "16000",     # 16kHz (format natif Whisper)
-        "-acodec", "pcm_s16le",
+        "-vn",
+        "-ac", "1",
+        "-ar", "16000",
+        "-ab", "128k", # Qualité augmentée pour aider la diarisation
+        "-f", "mp3",
         "-y", output_path
     ]
     subprocess.run(command, check=True, capture_output=True)
     return output_path
-
-
-def run_diarization(audio_path: str):
-    print("Diarization started (Soundfile Loading Mode)...")
-    
-    # 1. Chargement
-    data, samplerate = sf.read(audio_path)
-    tensor_data = torch.from_numpy(data).float()
-    if tensor_data.ndim == 1:
-        tensor_data = tensor_data.unsqueeze(0)
-    else:
-        tensor_data = tensor_data.transpose(0, 1)
-
-    audio_preloaded = {"waveform": tensor_data, "sample_rate": samplerate}
-    
-    # 2. Inférence
-    res = diarization_pipeline(audio_preloaded)
-    
-    # 3. Accès aux segments (Gestion de DiarizeOutput)
-    segments = []
-    
-    # On vérifie où se cachent les données d'annotation
-    # Dans DiarizeOutput, c'est souvent dans l'attribut .annotations ou directement itérable
-    annotation = res
-    if hasattr(res, 'speaker_diarization'):
-        annotation = res.speaker_diarization
-    elif hasattr(res, 'annotations'):
-        annotation = res.annotations
-
-    # On parcourt les pistes
-    for turn, _, speaker in annotation.itertracks(yield_label=True):
-        segments.append({
-            "start": round(turn.start, 2),
-            "end": round(turn.end, 2),
-            "speaker": speaker
-        })
-    
-    print(f"Diarization finished: {len(segments)} segments.")
-    return segments
-
-
-
-
 
 def process_job(job_data):
     recording_id = job_data.get('recordingId')
@@ -116,88 +97,128 @@ def process_job(job_data):
     
     with tempfile.TemporaryDirectory() as tmp_dir:
         input_file = os.path.join(tmp_dir, "input_raw")
-        # On définit explicitement le chemin ici
-        processed_wav = os.path.join(tmp_dir, "audio_16k.wav")
+        processed_file = os.path.join(tmp_dir, "processed.mp3")
 
-        print(f"--- Starting Task: {recording_id} ---")
+        print(f"--- Starting Task (Mistral Voxtral): {recording_id} ---")
         
         # 1. Download depuis MinIO
-        minio_client.fget_object(os.getenv('MINIO_BUCKET'), object_key, input_file)
-        
-        # 2. Conversion (Extraction Audio)
-        # On passe processed_wav en argument pour qu'il soit créé à cet endroit
-        convert_audio_optimized(input_file, processed_wav)
-        
-        # 3. Diarisation (Qui parle quand ?)
-        diar_segments = run_diarization(processed_wav)
-        
-        # 4. Transcription Globale Optimisée (Plus précise et plus rapide)
-        print("Faster-Whisper: Global transcription starting...")
-        # vad_filter=True permet de sauter les silences et de gagner du temps
-        whisper_segments, info = model.transcribe(
-            processed_wav, 
-            beam_size=3,
-            word_timestamps=True,
-            vad_filter=True
-        )
+        try:
+            minio_client.fget_object(os.getenv('MINIO_BUCKET'), object_key, input_file)
+            # Conversion / Compression
+            convert_audio_for_mistral(input_file, processed_file)
+            input_file = processed_file # On utilise le fichier compressé pour la suite
+        except Exception as e:
+            print(f"File Processing Error: {e}")
+            return
 
-        # 5. Alignement des segments Whisper avec les Speakers de Pyannote
+        # 2. Transcription & Diarisation via Mistral API
+        file_size_mb = os.path.getsize(input_file) / (1024 * 1024)
+        print(f"File size: {file_size_mb:.2f} MB")
+        print(f"Sending file to Mistral API ({TRANSCRIPTION_MODEL})...")
+        
+        try:
+            with open(input_file, "rb") as f:
+                file_content = f.read()
+                start_time = time.time()
+                response = mistral_client.audio.transcriptions.complete(
+                    model=TRANSCRIPTION_MODEL,
+                    file={
+                        "file_name": os.path.basename(object_key),
+                        "content": file_content,
+                    },
+                    diarize=True,
+                    timestamp_granularities=['segment']
+                )
+                end_time = time.time()
+                print(f"Mistral API responded in {end_time - start_time:.2f}s")
+        except Exception as e:
+            print(f"Mistral API Error: {e}")
+            return
+
+        # 3. Parsing et FUSION des résultats
         raw_segments = []
-        for w_seg in whisper_segments:
-            center_time = (w_seg.start + w_seg.end) / 2
-            speaker = "UNKNOWN"
-            for d_seg in diar_segments:
-                if d_seg['start'] <= center_time <= d_seg['end']:
-                    speaker = d_seg['speaker']
-                    break
-            
-            text = w_seg.text.strip()
-            if text:
-                raw_segments.append({
-                    "start": round(w_seg.start, 2),
-                    "end": round(w_seg.end, 2),
-                    "speaker": speaker,
-                    "text": text
-                })
+        if hasattr(response, 'segments') and response.segments:
+            for seg in response.segments:
+                speaker = getattr(seg, 'speaker', None) or getattr(seg, 'speaker_id', 'UNKNOWN')
+                text = getattr(seg, 'text', '').strip()
+                if text:
+                    raw_segments.append({
+                        "start": round(getattr(seg, 'start', 0), 2),
+                        "end": round(getattr(seg, 'end', 0), 2),
+                        "speaker": speaker,
+                        "text": text
+                    })
 
-        # 6. FUSION des segments consécutifs du même speaker
         enriched_segments = []
         if raw_segments:
             current_seg = raw_segments[0].copy()
             
             for next_seg in raw_segments[1:]:
-                # Si c'est le même speaker et que l'écart est raisonnable (ex: < 3 secondes)
-                # On fusionne le texte
+                # Fusion si même speaker ET écart < 3 secondes
                 if next_seg['speaker'] == current_seg['speaker'] and (next_seg['start'] - current_seg['end'] < 3.0):
                     current_seg['text'] += " " + next_seg['text']
                     current_seg['end'] = next_seg['end']
                 else:
-                    # Nouveau speaker ou longue pause, on valide le segment précédent
+                    # Nouveau speaker ou longue pause
                     enriched_segments.append(current_seg)
                     current_seg = next_seg.copy()
             
-            # Ne pas oublier le dernier segment
-            enriched_segments.append(current_seg)
+            enriched_segments.append(current_seg) # Dernier segment
 
-        final_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in enriched_segments])
-        unique_speakers = list(set([s['speaker'] for s in enriched_segments]))
+        # 4. FILTRAGE des locuteurs fantômes (moins de 2s de parole totale)
+        speaker_durations = {}
+        for s in enriched_segments:
+            d = s['end'] - s['start']
+            speaker_durations[s['speaker']] = speaker_durations.get(s['speaker'], 0) + d
         
-        print(f"Transcription done (length: {len(final_text)})")
+        # On ne garde que les participants qui ont parlé au moins 2 secondes
+        valid_speakers = {sp for sp, dur in speaker_durations.items() if dur >= 2.0}
         
-        # 7. Envoi à NestJS
-        response = requests.patch(
-            f"{NESTJS_API_URL}/recordings/{recording_id}/transcription",
-            json={
-                'transcription': final_text,
-                'speakers': unique_speakers,
-                'diarization': enriched_segments, # Now contains 'text'
-            },
-            timeout=30
-        )
-        print(f"NestJS updated: {response.status_code}")
+        final_segments = []
+        for s in enriched_segments:
+            if s['speaker'] not in valid_speakers:
+                # Si le locuteur est "invalide", on tente de le rattacher au précédent
+                if final_segments:
+                    final_segments[-1]['text'] += " " + s['text']
+                    final_segments[-1]['end'] = s['end']
+                else:
+                    # Si c'est le tout premier segment, on le garde mais il sera marqué
+                    s['speaker'] = "Inconnu"
+                    final_segments.append(s)
+            else:
+                final_segments.append(s)
+
+        # 5. CONSOLIDATION INTELLIGENTE par LLM (ex: John = speaker_3 et speaker_4)
+        speaker_mapping = consolidate_speakers(final_segments)
+        if speaker_mapping:
+            for s in final_segments:
+                if s['speaker'] in speaker_mapping:
+                    s['speaker'] = speaker_mapping[s['speaker']]
+
+        # On recalcule les locuteurs uniques après consolidation
+        unique_speakers = list(set([s['speaker'] for s in final_segments]))
+        
+        final_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in final_segments])
+        
+        print(f"Transcription done. Final Speakers: {len(unique_speakers)} (Consolidated via LLM)")
+        
+        # 4. Envoi à NestJS
+        try:
+            response_nestjs = requests.patch(
+                f"{NESTJS_API_URL}/recordings/{recording_id}/transcription",
+                json={
+                    'transcription': final_text,
+                    'speakers': unique_speakers,
+                    'diarization': final_segments, # On envoie la version consolidée !
+                },
+                timeout=30
+            )
+            print(f"NestJS updated: {response_nestjs.status_code}")
+        except Exception as e:
+            print(f"NestJS Update Error: {e}")
 
 def main():
-    print("Worker Ready (CPU Optimized)")
+    print(f"Worker Ready (Mistral AI - {TRANSCRIPTION_MODEL})")
     while True:
         try:
             job = redis_client.blpop('bull:transcription:wait', timeout=5)
@@ -207,7 +228,7 @@ def main():
                 if job_data_raw:
                     process_job(json.loads(job_data_raw))
         except Exception as e:
-            print(f"Error: {e}")
+            print(f"Worker loop error: {e}")
             time.sleep(2)
 
 if __name__ == '__main__':
