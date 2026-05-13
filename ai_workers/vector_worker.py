@@ -148,33 +148,87 @@ def process_ingestion(job_data: dict):
                 print(f"Failed to index segments after {max_retries} attempts: {e}")
                 raise e
 
+def get_all_meetings_summary():
+    """Récupère la liste de toutes les réunions depuis l'API NestJS pour aider le RAG global."""
+    try:
+        # On utilise l'URL de l'API interne
+        response = requests.get(f"{NESTJS_API_URL}/recordings", timeout=5)
+        if response.status_code == 200:
+            meetings = response.json()
+            if not isinstance(meetings, list):
+                return ""
+            summary = "LISTE RÉELLE DE TOUTES LES RÉUNIONS DANS LA BASE :\n"
+            for m in meetings:
+                title = m.get('title') or "Sans titre"
+                date = m.get('createdAt', '').split('T')[0]
+                summary += f"- {title} (ID: {m.get('id')}, Date: {date})\n"
+            return summary
+    except Exception as e:
+        print(f"Note: Impossible de récupérer le catalogue des réunions : {e}")
+    return ""
+
 def process_chat(job_data: dict):
     question = job_data.get('question')
     chat_id = job_data.get('chatId') 
 
     print(f"Processing chat query: {question}")
 
-    # 1. Extraction des filtres
+    # 1. Extraction des filtres (Sécurité + Contexte)
     explicit_recording_id = job_data.get('recordingId')
-    
+    allowed_ids = job_data.get('allowedRecordingIds', [])
+    is_admin = job_data.get('isAdmin', False)
+
+    security_filter = None
+    if not is_admin:
+        # Sécurité : Liste blanche d'IDs autorisés pour cet utilisateur
+        if allowed_ids:
+            security_filter = {"recordingId": {"$in": allowed_ids}}
+        else:
+            # Si aucune réunion n'est autorisée, on force un filtre vide qui ne trouvera rien
+            security_filter = {"recordingId": "NONE_AUTHORIZED"}
+
+    # Filtres sémantiques (extraits de la question ou explicites)
+    context_filters = None
     if explicit_recording_id:
-        print(f"Targeting specific recording: {explicit_recording_id}")
-        filters = {"recordingId": explicit_recording_id}
+        context_filters = {"recordingId": explicit_recording_id}
     else:
-        filters = extract_filters(question)
+        context_filters = extract_filters(question)
     
-    # 2. Recherche de similarité
+    # Fusion des filtres via $and si nécessaire
+    final_filter = None
+    if security_filter and context_filters:
+        # On vérifie si context_filters ne contredit pas la sécurité
+        final_filter = {"$and": [security_filter, context_filters]}
+    elif security_filter:
+        final_filter = security_filter
+    elif context_filters:
+        final_filter = context_filters
+
+    # 2. Recherche de similarité (MMR pour la diversité)
     try:
-        docs = vector_db.similarity_search(question, k=15, filter=filters if filters else None)
-        if not docs and filters and not explicit_recording_id:
-            print("No results with filters, retrying without filters...")
-            docs = vector_db.similarity_search(question, k=15)
+        search_k = 15 if explicit_recording_id else 40
+        print(f"Searching with k={search_k} | Filter: {final_filter}")
+        
+        docs = vector_db.max_marginal_relevance_search(
+            question, 
+            k=search_k, 
+            fetch_k=100,
+            filter=final_filter
+        )
     except Exception as e:
         print(f"Search error: {e}")
-        docs = vector_db.similarity_search(question, k=15)
+        docs = []
     
     # 3. Préparation du contexte
     context_parts = []
+    
+    # AJOUT : Si recherche globale, on injecte le catalogue réel des réunions
+    if not explicit_recording_id:
+        keywords = ["réunion", "liste", "quelles", "titre", "combien", "existe", "accés"]
+        if any(word in question.lower() for word in keywords):
+            catalog = get_all_meetings_summary()
+            if catalog:
+                context_parts.append(catalog)
     for d in docs:
         m = d.metadata
         title = m.get('meetingTitle', 'Sans titre')

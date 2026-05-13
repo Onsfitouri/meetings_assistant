@@ -42,6 +42,40 @@ mistral_client = Mistral(
 
 import subprocess
 
+def consolidate_speakers(segments):
+    """Utilise Mistral Large pour fusionner les locuteurs qui sont en réalité la même personne."""
+    if not segments:
+        return {}
+
+    # On prend un échantillon (max 120 segments) pour l'analyse
+    sample_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in segments[:120]])
+    
+    prompt = f"""
+    Analyse cette transcription de réunion et identifie si plusieurs identifiants de locuteurs (speaker_1, speaker_2, etc.) appartiennent en réalité à la même personne.
+    Base-toi sur le contexte, les noms cités, les présentations, et la continuité du dialogue.
+
+    Transcription :
+    {sample_text}
+
+    Réponds UNIQUEMENT avec un JSON de mapping au format : {{"speaker_doublon": "speaker_principal"}}.
+    Exemple : {{"speaker_4": "speaker_3"}} signifie que speaker_4 est en fait speaker_3.
+    Si aucune fusion n'est nécessaire, réponds {{}}.
+    """
+
+    try:
+        response = mistral_client.chat.complete(
+            model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
+            messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"}
+        )
+        mapping = json.loads(response.choices[0].message.content)
+        if mapping:
+            print(f"Intelligence Artificielle : Fusion des locuteurs détectée : {mapping}")
+        return mapping
+    except Exception as e:
+        print(f"Note: Échec de la consolidation intelligente (pas grave) : {e}")
+        return {}
+
 def convert_audio_for_mistral(input_path: str, output_path: str):
     """Compresse l'audio pour accélérer l'upload vers Mistral."""
     print(f"Compressing audio...")
@@ -154,14 +188,19 @@ def process_job(job_data):
             else:
                 final_segments.append(s)
 
-        # On recalcule les locuteurs uniques basés sur le filtrage
-        unique_speakers = list(valid_speakers)
-        if "Inconnu" in [s['speaker'] for s in final_segments] and "Inconnu" not in unique_speakers:
-            unique_speakers.append("Inconnu")
+        # 5. CONSOLIDATION INTELLIGENTE par LLM (ex: John = speaker_3 et speaker_4)
+        speaker_mapping = consolidate_speakers(final_segments)
+        if speaker_mapping:
+            for s in final_segments:
+                if s['speaker'] in speaker_mapping:
+                    s['speaker'] = speaker_mapping[s['speaker']]
+
+        # On recalcule les locuteurs uniques après consolidation
+        unique_speakers = list(set([s['speaker'] for s in final_segments]))
         
         final_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in final_segments])
         
-        print(f"Transcription done. Speakers: {len(unique_speakers)} (Filtered from {len(speaker_durations)})")
+        print(f"Transcription done. Final Speakers: {len(unique_speakers)} (Consolidated via LLM)")
         
         # 4. Envoi à NestJS
         try:
@@ -170,7 +209,7 @@ def process_job(job_data):
                 json={
                     'transcription': final_text,
                     'speakers': unique_speakers,
-                    'diarization': enriched_segments,
+                    'diarization': final_segments, # On envoie la version consolidée !
                 },
                 timeout=30
             )

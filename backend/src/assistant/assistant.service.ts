@@ -37,14 +37,27 @@ export class AssistantService {
 
     await this.chatRepository.save(chat);
 
+    // --- SÉCURITÉ : Calcul du périmètre autorisé ---
+    let allowedRecordingIds: string[] = [];
+    if (recordingId) {
+      // Si on cible une réunion, findOne a déjà vérifié l'accès à la ligne 27
+      allowedRecordingIds = [recordingId];
+    } else {
+      // Pour le RAG central, on récupère uniquement les IDs autorisés pour cet utilisateur
+      const allowedRecordings = await this.recordingsService.findAll(user);
+      allowedRecordingIds = allowedRecordings.map(r => r.id);
+    }
+
     try {
       await this.chatQueue.add('ask', {
         chatId: chat.id,
         question: question,
         userId: user.id,
         recordingId: recordingId,
+        allowedRecordingIds, // On passe la liste blanche d'IDs
+        isAdmin: user.role === 'admin'
       });
-      this.logger.log(`Chat ${chat.id} queued for processing (target: ${recordingId || 'ALL'})`);
+      this.logger.log(`Chat ${chat.id} queued (Allowed IDs: ${allowedRecordingIds.length})`);
     } catch (err) {
       this.logger.warn(`Redis unavailable – chat job not queued: ${err.message}`);
       chat.status = ChatStatus.FAILED;
