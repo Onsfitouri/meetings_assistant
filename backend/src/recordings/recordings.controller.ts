@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Body, UseGuards, NotFoundException, Req } from '@nestjs/common';
+import { Controller, Get, Param, Patch, Post, Body, UseGuards, NotFoundException, Req, Query } from '@nestjs/common';
 import { RecordingsService } from './recordings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles} from '../auth/roles.decorator';
@@ -16,6 +16,13 @@ export class RecordingsController {
   @Get()
   findAll(@Req() req) {
     return this.recordingsService.findAll(req.user);
+  }
+
+  @Get('search')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
+  search(@Query('q') q: string, @Req() req) {
+    return this.recordingsService.search(q, req.user);
   }
   
   @UseGuards(JwtAuthGuard, RolesGuard) // On applique la protection ici
@@ -50,6 +57,17 @@ export class RecordingsController {
     return this.recordingsService.updateSemantic(id, body);
   }
 
+  @Patch('segments/:segmentId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
+  updateSegment(
+    @Param('segmentId') segmentId: string,
+    @Body('text') text: string,
+    @Req() req,
+  ) {
+    return this.recordingsService.updateSegment(segmentId, text, req.user);
+  }
+
   @Get(':id/stream')
   @UseGuards(JwtAuthGuard)
   async getStreamUrl(@Param('id') id: string, @Req() req) {
@@ -65,6 +83,12 @@ export class RecordingsController {
     const presignedUrl = await this.minioService.getPresignedUrl(objectName);
 
     return { url: presignedUrl };
+  }
+
+  @Post(':id/regenerate')
+  @UseGuards(JwtAuthGuard)
+  regenerateAnalysis(@Param('id') id: string, @Req() req) {
+    return this.recordingsService.regenerateAnalysis(id, req.user);
   }
 
 }

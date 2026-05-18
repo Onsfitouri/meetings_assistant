@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -158,7 +158,8 @@ export class RecordingsService {
         // Si pas d'utilisateur (appel interne) ou admin : on voit tout
         if (!user || user.role === UserRole.ADMIN) {
             return this.recordingRepository.find({
-                relations: ['meeting', 'meeting.team']
+                relations: ['meeting', 'meeting.team'],
+                order: { createdAt: 'DESC' }
             });
         }
 
@@ -170,11 +171,27 @@ export class RecordingsService {
                         team: { id: user.team.id }
                     }
                 },
-                relations: ['meeting', 'meeting.team']
+                relations: ['meeting', 'meeting.team'],
+                order: { createdAt: 'DESC' }
             });
         }
 
         return [];
+    }
+
+    async search(query: string, user: User): Promise<Recording[]> {
+        const allowedRecordings = await this.findAll(user);
+        const allowedIds = allowedRecordings.map(r => r.id);
+
+        if (allowedIds.length === 0) return [];
+
+        // Recherche par mot-clé (Full-Text Search)
+        return this.recordingRepository.createQueryBuilder('recording')
+            .leftJoinAndSelect('recording.meeting', 'meeting')
+            .where('recording.id IN (:...ids)', { ids: allowedIds })
+            .andWhere('recording.transcription ILIKE :query', { query: `%${query}%` })
+            .orderBy('recording.createdAt', 'DESC')
+            .getMany();
     }
 
     async findOne(id: string, user: User): Promise<Recording> {
@@ -234,6 +251,58 @@ export class RecordingsService {
         });
 
         console.log(`Semantic analysis saved for recording: ${id}`);
+    }
+
+    async updateSegment(segmentId: string, text: string, user: User): Promise<TranscriptSegment> {
+        const segment = await this.segmentRepository.findOne({
+            where: { id: segmentId }
+        });
+
+        if (!segment) throw new NotFoundException('Segment non trouvé');
+
+        // Sécurité : vérifier l'accès via findOne qui contient la logique de droits
+        await this.findOne(segment.recordingId, user);
+
+        // 1. Mise à jour du segment
+        segment.text = text;
+        await this.segmentRepository.save(segment);
+
+        // 2. Synchronisation de la transcription globale de la Recording
+        const allSegments = await this.segmentRepository.find({
+            where: { recordingId: segment.recordingId },
+            order: { startTime: 'ASC' }
+        });
+
+        const fullTranscription = allSegments
+            .map(s => `[${s.speaker}]: ${s.text}`)
+            .join('\n');
+
+        await this.recordingRepository.update(segment.recordingId, {
+            transcription: fullTranscription
+        });
+
+        return segment;
+    }
+
+    async regenerateAnalysis(id: string, user: User): Promise<void> {
+        const recording = await this.findOne(id, user);
+        
+        if (!recording.transcription) {
+            throw new BadRequestException('Aucune transcription disponible pour générer une synthèse');
+        }
+
+        try {
+            await this.summaryQueue.add('summarize', { 
+                recordingId: id, 
+                transcription: recording.transcription 
+            });
+            await this.semanticQueue.add('analyze', { 
+                recordingId: id, 
+                transcription: recording.transcription 
+            });
+        } catch (err) {
+            throw new BadRequestException(`Redis indisponible : ${err.message}`);
+        }
     }
 
 }
