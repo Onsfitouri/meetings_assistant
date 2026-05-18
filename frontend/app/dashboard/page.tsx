@@ -44,7 +44,6 @@ export default function DashboardPage() {
           const data = res.data;
           setMeetings(data);
           
-          // Calcul simple de stats
           const now = new Date();
           setStats({
             total: data.length,
@@ -56,31 +55,29 @@ export default function DashboardPage() {
     }
   }, [user]);
 
-  if (isLoading || !user) return null; // Layout gère la redirection
+  if (isLoading || !user) return null;
 
   return (
     <div className="p-8">
       {/* Header */}
       <div className="mb-8">
         <div className="flex justify-between items-center mb-8">
-      <div>
-          <h1 className="text-3xl font-bold text-gray-800">Tableau de bord</h1>
-          <p className="text-gray-500 mt-1">Vue d'ensemble de vos réunions et activités</p>
-      </div>
-      <button 
-        onClick={() => setIsModalOpen(true)} // Ouvre le modal au lieu de créer direct
-        className="px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition flex items-center gap-2"
-      >
-        <PlusCircle className="w-5 h-5" />
-        Nouvelle Réunion
-      </button>
-  </div>
-        
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800">Tableau de bord</h1>
+            <p className="text-gray-500 mt-1">Vue d'ensemble de vos réunions et activités</p>
+          </div>
+          <button 
+            onClick={() => setIsModalOpen(true)}
+            className="px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition flex items-center gap-2"
+          >
+            <PlusCircle className="w-5 h-5" />
+            Nouvelle Réunion
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {/* Card 1: Total Meetings */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="flex justify-between items-start">
             <div>
@@ -97,7 +94,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Card 2: Completed */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="flex justify-between items-start">
             <div>
@@ -108,12 +104,9 @@ export default function DashboardPage() {
               <CheckCircle className="w-6 h-6 text-green-600" />
             </div>
           </div>
-          <div className="mt-4 text-sm text-gray-400">
-            Transcriptions & Résumés OK
-          </div>
+          <div className="mt-4 text-sm text-gray-400">Transcriptions & Résumés OK</div>
         </div>
 
-        {/* Card 3: Duration (Mock) */}
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="flex justify-between items-start">
             <div>
@@ -130,7 +123,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Card 4: Next Meeting */}
         <div className="bg-gradient-to-r from-blue-600 to-blue-700 p-6 rounded-xl shadow-sm text-white">
           <div className="flex justify-between items-start">
             <div>
@@ -143,49 +135,34 @@ export default function DashboardPage() {
           </div>
           <div className="mt-6">
             <button className="flex items-center gap-2 text-sm bg-white text-blue-600 px-4 py-2 rounded-lg font-medium hover:bg-gray-100 transition">
-              Rejoindre
-              <ArrowRight className="w-4 h-4" />
+              Rejoindre <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Lists Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Recent Meetings (takes 2 cols) */}
         <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-bold text-gray-800">Réunions récentes</h2>
             <Link href="/dashboard/meetings" className="text-blue-600 text-sm hover:underline">Voir tout</Link>
           </div>
-          
           <div className="space-y-3">
             {meetings.length === 0 && <p className="text-gray-400 text-center py-4">Aucune réunion</p>}
-            
             {meetings.slice(0, 15).map((meeting) => (
               <Link 
                 key={meeting.id} 
-                href={`/meeting/${meeting.id}`} // Lien vers la page de détail
+                href={`/meeting/${meeting.id}`}
                 className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-blue-50 hover:border-blue-200 border border-transparent transition cursor-pointer"
               >
                 <div className="flex items-center gap-4">
-                  <div className={`w-3 h-3 rounded-full ${
-                    meeting.status === 'processed' ? 'bg-green-500' : 
-                    meeting.status === 'in_progress' ? 'bg-yellow-500 animate-pulse' : 'bg-gray-400'
-                  }`}></div>
+                  <div className={`w-3 h-3 rounded-full ${meeting.status === 'processed' ? 'bg-green-500' : meeting.status === 'in_progress' ? 'bg-yellow-500 animate-pulse' : 'bg-gray-400'}`}></div>
                   <div>
                     <p className="font-semibold text-gray-800">{meeting.title}</p>
                     <p className="text-xs text-gray-500">{new Date(meeting.createdAt).toLocaleDateString()}</p>
                   </div>
                 </div>
-                
-                {/* Badge de statut visible */}
-                <span className={`px-3 py-1 text-xs font-bold rounded-full ${
-                   meeting.status === 'processed' 
-                    ? 'bg-green-100 text-green-700' 
-                    : 'bg-yellow-100 text-yellow-700'
-                }`}>
+                <span className={`px-3 py-1 text-xs font-bold rounded-full ${meeting.status === 'processed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                   {meeting.status === 'processed' ? 'Analyse Terminée' : 'En cours...'}
                 </span>
               </Link>
@@ -193,43 +170,27 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Priority Actions (takes 1 col) */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-bold text-gray-800">Actions prioritaires</h2>
           </div>
-          
           <div className="space-y-4">
             <div className="flex gap-3">
               <AlertCircle className="w-5 h-5 text-red-500 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-gray-800">Valider le compte rendu</p>
-                <p className="text-xs text-gray-500">Revue Sprint #12</p>
-              </div>
+              <div><p className="text-sm font-medium text-gray-800">Valider le compte rendu</p><p className="text-xs text-gray-500">Revue Sprint #12</p></div>
             </div>
             <div className="flex gap-3">
               <CheckCircle className="w-5 h-5 text-yellow-500 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-gray-800">Envoyer le rapport</p>
-                <p className="text-xs text-gray-500">Client Alpha</p>
-              </div>
+              <div><p className="text-sm font-medium text-gray-800">Envoyer le rapport</p><p className="text-xs text-gray-500">Client Alpha</p></div>
             </div>
             <div className="flex gap-3">
               <Calendar className="w-5 h-5 text-blue-500 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-gray-800">Planifier le Audit</p>
-                <p className="text-xs text-gray-500">Équipe Technique</p>
-              </div>
+              <div><p className="text-sm font-medium text-gray-800">Planifier le Audit</p><p className="text-xs text-gray-500">Équipe Technique</p></div>
             </div>
           </div>
         </div>
-
       </div>
-      <CreateMeetingModal 
-            isOpen={isModalOpen} 
-            onClose={() => setIsModalOpen(false)} 
-            onSuccess={handleMeetingCreated}
-        />
+      <CreateMeetingModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSuccess={handleMeetingCreated} />
     </div>
   );
 }

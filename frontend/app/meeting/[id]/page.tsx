@@ -6,13 +6,12 @@ import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
-  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare
+  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
 
-// Import dynamique Jitsi
 const JitsiMeeting = dynamic(() => import('@jitsi/react-sdk').then(mod => mod.JitsiMeeting), {
   ssr: false,
   loading: () => <div className="text-center p-10 bg-gray-900 rounded-lg text-white">Chargement de la salle...</div>
@@ -51,9 +50,51 @@ export default function MeetingPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'synthese' | 'actions' | 'assistant'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
-  //const videoRef = (window as any).videoRef || { current: null }; // Hack for keeping reference if needed, but let's use standard useRef
+  const [transcriptionSearch, setTranscriptionSearch] = useState('');
+  const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [isRegenerating, setIsRegenerating] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const toast = useToast();
+
+  const handleRegenerate = async () => {
+    if (!meeting?.recording?.id) return;
+    setIsRegenerating(true);
+    try {
+        await api.post(`/recordings/${meeting.recording.id}/regenerate`);
+        toast.success('Analyse lancée', 'La nouvelle synthèse sera prête dans quelques instants.');
+    } catch (err) {
+        console.error(err);
+        toast.error('Erreur', 'Impossible de lancer la régénération.');
+    } finally {
+        setIsRegenerating(false);
+    }
+  };
+
+  const handleUpdateSegment = async (segmentId: string) => {
+    try {
+        await api.patch(`/recordings/segments/${segmentId}`, { text: editingText });
+        
+        // Update local state
+        if (meeting?.recording?.segments) {
+            const updatedSegments = meeting.recording.segments.map(s => 
+                s.id === segmentId ? { ...s, text: editingText } : s
+            );
+            setMeeting({
+                ...meeting,
+                recording: {
+                    ...meeting.recording,
+                    segments: updatedSegments
+                }
+            });
+        }
+        setEditingSegmentId(null);
+        toast.success('Succès', 'Transcription mise à jour');
+    } catch (err) {
+        console.error(err);
+        toast.error('Erreur', 'Impossible de mettre à jour le segment');
+    }
+  };
 
   useEffect(() => {
     const fetchMeeting = () => {
@@ -62,12 +103,8 @@ export default function MeetingPage() {
           .then(res => setMeeting(res.data))
           .catch(err => {
              console.error(err);
-             // Si erreur 403 ou 404, on pourrait rediriger ou afficher un message clair
              if (err.response?.status === 403) {
-                 toast.error(
-                   'Accès refusé',
-                   "Vous n'êtes pas autorisé à consulter cette réunion."
-                 );
+                 toast.error('Accès refusé', "Vous n'êtes pas autorisé à consulter cette réunion.");
                  setTimeout(() => router.push('/dashboard'), 1800);
              }
           })
@@ -97,7 +134,6 @@ export default function MeetingPage() {
     fetchStreamUrl();
   }, [meeting?.recording?.id]);
 
-  // Helpers
   const formatDuration = (seconds: number | undefined) => {
     if (!seconds) return '--:--';
     const m = Math.floor(seconds / 60);
@@ -121,19 +157,24 @@ export default function MeetingPage() {
     if (videoElement) {
         videoElement.currentTime = time;
         videoElement.play();
-        // Scroll video into view if it's not visible
         videoElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   };
 
   const getInitials = (name: string) => name.substring(0, 2).toUpperCase();
 
-  const getParsedTranscription = (text: string) => {
-    if (!text) return [];
-    return text.split('\n').map(line => {
-      const match = line.match(/^(SPEAKER_\d+): (.*)$/);
-      return match ? { speaker: match[1], text: match[2] } : { speaker: 'System', text: line };
-    });
+  const highlightText = (text: string, search: string) => {
+    if (!search.trim()) return text;
+    const parts = text.split(new RegExp(`(${search})`, 'gi'));
+    return (
+      <span>
+        {parts.map((part, i) => 
+          part.toLowerCase() === search.toLowerCase() ? 
+            <mark key={i} className="bg-yellow-200 text-yellow-900 rounded-sm px-0.5">{part}</mark> : 
+            part
+        )}
+      </span>
+    );
   };
 
   const speakerColors: Record<string, string> = {
@@ -145,9 +186,7 @@ export default function MeetingPage() {
   if (!meeting) return <div className="p-10">Réunion introuvable</div>;
 
   const isActive = meeting.status === 'scheduled' || meeting.status === 'in_progress';
-  const transcriptionLines = meeting.recording ? getParsedTranscription(meeting.recording.transcription) : [];
-  
-  // Parsing du Summary (avec sécurité)
+
   let summaryData: any = null;
   try {
     summaryData = meeting.recording?.summary ? JSON.parse(meeting.recording.summary) : null;
@@ -157,7 +196,6 @@ export default function MeetingPage() {
     <div className="min-h-screen bg-gray-50">
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       
-      {/* HEADER */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
@@ -191,7 +229,6 @@ export default function MeetingPage() {
 
       <main className="max-w-7xl mx-auto px-6 py-6">
         
-        {/* Jitsi View (Si active) */}
         {isActive && !meeting.recording && (
           <div className="mb-8 bg-gray-900 rounded-xl overflow-hidden shadow-lg h-[70vh] relative w-full">
              <JitsiMeeting
@@ -209,6 +246,7 @@ export default function MeetingPage() {
              />
           </div>
         )}
+
         {meeting.recording && streamUrl && (
         <div className="mb-6 bg-gray-900 rounded-xl overflow-hidden shadow-lg border border-gray-800">
           <div className="p-2 bg-gray-800 flex items-center gap-2 text-white text-xs">
@@ -220,95 +258,66 @@ export default function MeetingPage() {
             ref={(el) => setVideoElement(el)}
             controls 
             className="w-full max-h-[450px] bg-black"
-            src={streamUrl} // ON UTILISE L'URL SIGNÉE ICI
+            src={streamUrl}
           >
             Votre navigateur ne supporte pas la lecture.
           </video>
         </div>
         )}
 
-        {/* Affichage des résultats (Si processed) */}
         {meeting.recording && (
           <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
             
-            {/* BARRE D'ONGLETS HORIZONTALE */}
             <div className="flex border-b border-gray-200 bg-gray-50">
-              <button 
-                onClick={() => setActiveTab('synthese')}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'synthese' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-              >
-                <Sparkles className="w-4 h-4"/> Synthèse
-              </button>
-              <button 
-                onClick={() => setActiveTab('actions')}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'actions' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-              >
-                <ListChecks className="w-4 h-4"/> Actions
-              </button>
-              <button 
-                onClick={() => setActiveTab('transcription')}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'transcription' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-              >
-                <FileText className="w-4 h-4"/> Transcription
-              </button>
-              <button 
-                onClick={() => setActiveTab('statics')}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-              >
-                <Users className="w-4 h-4"/> Statistiques
-              </button>
-              <button 
-                onClick={() => setActiveTab('assistant')}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'assistant' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-              >
-                <MessageSquare className="w-4 h-4"/> Assistant IA
-              </button>
+              <button onClick={() => setActiveTab('synthese')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'synthese' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Sparkles className="w-4 h-4"/> Synthèse</button>
+              <button onClick={() => setActiveTab('actions')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'actions' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ListChecks className="w-4 h-4"/> Actions</button>
+              <button onClick={() => setActiveTab('transcription')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'transcription' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><FileText className="w-4 h-4"/> Transcription</button>
+              <button onClick={() => setActiveTab('statics')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Users className="w-4 h-4"/> Statistiques</button>
+              <button onClick={() => setActiveTab('assistant')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'assistant' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageSquare className="w-4 h-4"/> Assistant IA</button>
             </div>
 
-            {/* CONTENU DES ONGLETS */}
             <div className="p-6 min-h-[400px]">
               
-              {/* CONTENU: SYNTHESE */}
               {activeTab === 'synthese' && summaryData && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  
-                  {/* Vue d'ensemble (Prend toute la largeur sur mobile, normal sur desktop) */}
                   <div className="md:col-span-3 bg-blue-50 p-6 rounded-xl border border-blue-100">
-                    <h3 className="text-lg font-bold text-blue-800 mb-2 flex items-center gap-2"><Lightbulb className="w-5 h-5"/> Vue d'ensemble</h3>
+                    <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mb-4">
+                      <h3 className="text-lg font-bold text-blue-800 flex items-center gap-2">
+                        <Lightbulb className="w-5 h-5"/> Vue d'ensemble
+                      </h3>
+                      <button 
+                         onClick={handleRegenerate}
+                         disabled={isRegenerating}
+                         className={`flex items-center gap-2 px-4 py-2 bg-white text-blue-600 text-xs font-bold rounded-lg border border-blue-200 hover:bg-blue-50 transition shadow-sm ${isRegenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+                         title="Relancer l'analyse IA (Prend en compte vos corrections)"
+                       >
+                         <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin' : ''}`}/>
+                         {isRegenerating ? 'Analyse en cours...' : 'Régénérer la synthèse'}
+                       </button>
+                    </div>
                     <p className="text-gray-700 leading-relaxed">{summaryData.summary}</p>
                   </div>
 
-                  {/* Points Clés */}
                   <div className="bg-white p-6 rounded-xl border shadow-sm">
                     <h3 className="text-md font-bold text-gray-800 mb-3 flex items-center gap-2"><Sparkles className="w-4 h-4 text-yellow-500"/> Points Clés</h3>
                     <ul className="space-y-2">
                       {summaryData.key_points?.map((point: string, idx: number) => (
-                        <li key={idx} className="flex items-start gap-2 text-sm text-gray-600">
-                          <span className="text-blue-500 mt-1">•</span>
-                          {point}
-                        </li>
+                        <li key={idx} className="flex items-start gap-2 text-sm text-gray-600"><span className="text-blue-500 mt-1">•</span>{point}</li>
                       ))}
                     </ul>
                   </div>
 
-                  {/* Décisions Prises */}
                   <div className="bg-white p-6 rounded-xl border shadow-sm">
                     <h3 className="text-md font-bold text-gray-800 mb-3 flex items-center gap-2"><Gavel className="w-4 h-4 text-indigo-500"/> Décisions Prises</h3>
                     {summaryData.decisions?.length > 0 ? (
                        <ul className="space-y-2">
                         {summaryData.decisions.map((decision: string, idx: number) => (
-                          <li key={idx} className="flex items-start gap-2 text-sm text-gray-600">
-                            <CheckCircle className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0"/>
-                            {decision}
-                          </li>
+                          <li key={idx} className="flex items-start gap-2 text-sm text-gray-600"><CheckCircle className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0"/>{decision}</li>
                         ))}
                       </ul>
-                    ) : (
-                      <p className="text-sm text-gray-400 italic">Aucune décision formelle détectée.</p>
-                    )}
+                    ) : ( <p className="text-sm text-gray-400 italic">Aucune décision formelle détectée.</p> )}
                   </div>
 
-                  {/* Mots Clés (Ex: Semantic) */}
                   <div className="bg-white p-6 rounded-xl border shadow-sm">
                     <h3 className="text-md font-bold text-gray-800 mb-3">Analyse Sémantique</h3>
                      <div className="flex flex-wrap gap-2">
@@ -322,11 +331,9 @@ export default function MeetingPage() {
                       })()}
                      </div>
                   </div>
-
                 </div>
               )}
 
-              {/* CONTENU: ACTIONS */}
               {activeTab === 'actions' && summaryData && (
                 <div>
                   <h3 className="text-lg font-bold text-gray-800 mb-4">Plan d'Action</h3>
@@ -339,88 +346,138 @@ export default function MeetingPage() {
                             <span className="font-medium text-gray-800">{item.task}</span>
                           </div>
                           <div className="flex items-center gap-4 text-sm text-gray-500">
-                            {item.assignee && (
-                              <span className="flex items-center gap-1 bg-white px-2 py-1 rounded border text-xs">
-                                <Users className="w-3 h-3"/> {item.assignee}
-                              </span>
-                            )}
-                            {item.deadline && (
-                              <span className="flex items-center gap-1 text-xs">
-                                <Clock className="w-3 h-3"/> {item.deadline}
-                              </span>
-                            )}
+                            {item.assignee && <span className="flex items-center gap-1 bg-white px-2 py-1 rounded border text-xs"><Users className="w-3 h-3"/> {item.assignee}</span>}
+                            {item.deadline && <span className="flex items-center gap-1 text-xs"><Clock className="w-3 h-3"/> {item.deadline}</span>}
                           </div>
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <div className="text-center py-10 text-gray-400">
-                       Aucune action identifiée.
-                    </div>
-                  )}
+                  ) : ( <div className="text-center py-10 text-gray-400">Aucune action identifiée.</div> )}
                 </div>
               )}
 
-              {/* CONTENU: TRANSCRIPTION */}
               {activeTab === 'transcription' && (
                 <div className="space-y-4">
+                  <div className="relative mb-6">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <Search className="h-5 w-5 text-gray-400" />
+                    </div>
+                    <input
+                      type="text"
+                      className="block w-full pl-10 pr-10 py-2.5 border border-gray-200 rounded-xl leading-5 bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition sm:text-sm"
+                      placeholder="Chercher un mot, une phrase ou un participant..."
+                      value={transcriptionSearch}
+                      onChange={(e) => setTranscriptionSearch(e.target.value)}
+                    />
+                    {transcriptionSearch && (
+                      <button onClick={() => setTranscriptionSearch('')} className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-red-500 transition">
+                        <X className="h-5 w-5" />
+                      </button>
+                    )}
+                  </div>
+
                   {(!meeting.recording?.segments || meeting.recording.segments.length === 0) ? (
                     <p className="text-center text-gray-400 py-10">Aucune transcription détaillée disponible.</p>
                   ) : (
-                    meeting.recording.segments.map((segment, index) => (
-                      <div 
-                        key={segment.id} 
-                        onClick={() => seekTo(segment.startTime)}
-                        className="group flex gap-3 p-2 rounded-lg hover:bg-blue-50 transition cursor-pointer border border-transparent hover:border-blue-100"
-                      >
-                        <div className="flex-shrink-0 pt-1">
-                          <div className={`w-10 h-10 rounded-full ${speakerColors[segment.speaker] || speakerColors.default} flex items-center justify-center text-white text-xs font-bold shadow-sm`}>
-                            {getInitials(segment.speaker)}
+                    (() => {
+                      const filtered = meeting.recording.segments.filter(s => 
+                        s.text.toLowerCase().includes(transcriptionSearch.toLowerCase()) || 
+                        s.speaker.toLowerCase().includes(transcriptionSearch.toLowerCase())
+                      );
+
+                      if (filtered.length === 0) return <p className="text-center text-gray-400 py-10">Aucun résultat.</p>;
+
+                      return filtered.map((segment) => (
+                        <div 
+                          key={segment.id} 
+                          className={`group flex gap-3 p-3 rounded-xl transition border ${
+                            transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase())
+                              ? 'bg-blue-50 border-blue-200'
+                              : 'hover:bg-gray-50 border-transparent hover:border-gray-200'
+                          }`}
+                        >
+                          <div className="flex-shrink-0 pt-1 cursor-pointer" onClick={() => seekTo(segment.startTime)}>
+                            <div className={`w-10 h-10 rounded-full ${speakerColors[segment.speaker] || speakerColors.default} flex items-center justify-center text-white text-xs font-bold shadow-sm`}>
+                              {getInitials(segment.speaker)}
+                            </div>
+                            <div className="text-[10px] text-gray-400 text-center mt-1 font-mono">
+                              {formatTimestamp(segment.startTime)}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-gray-400 text-center mt-1 font-mono">
-                            {formatTimestamp(segment.startTime)}
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between mb-1">
+                              <div className="flex items-center gap-2">
+                                <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`}>
+                                  {segment.speaker}
+                                </span>
+                                <button 
+                                  onClick={() => seekTo(segment.startTime)}
+                                  className="opacity-0 group-hover:opacity-100 transition text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded flex items-center gap-1"
+                                >
+                                    <Play className="w-2 h-2 fill-current"/> Écouter
+                                </button>
+                              </div>
+                              
+                              {editingSegmentId !== segment.id && (
+                                <button 
+                                  onClick={() => { setEditingSegmentId(segment.id); setEditingText(segment.text); }}
+                                  className="opacity-0 group-hover:opacity-100 p-1 hover:bg-gray-200 rounded text-gray-400 transition"
+                                  title="Modifier la transcription"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+
+                            {editingSegmentId === segment.id ? (
+                                <div className="mt-1">
+                                    <textarea 
+                                        className="w-full p-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                                        rows={3}
+                                        value={editingText}
+                                        onChange={(e) => setEditingText(e.target.value)}
+                                        autoFocus
+                                    />
+                                    <div className="flex justify-end gap-2 mt-2">
+                                        <button 
+                                            onClick={() => setEditingSegmentId(null)}
+                                            className="px-3 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 rounded-lg flex items-center gap-1 transition"
+                                        >
+                                            <X className="w-3 h-3" /> Annuler
+                                        </button>
+                                        <button 
+                                            onClick={() => handleUpdateSegment(segment.id)}
+                                            className="px-3 py-1 text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 rounded-lg flex items-center gap-1 shadow-sm transition"
+                                        >
+                                            <Check className="w-3 h-3" /> Enregistrer
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="text-sm text-gray-800 leading-relaxed">
+                                  {highlightText(segment.text, transcriptionSearch)}
+                                </p>
+                            )}
                           </div>
                         </div>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`}>
-                              {segment.speaker}
-                            </span>
-                            <span className="opacity-0 group-hover:opacity-100 transition text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded flex items-center gap-1">
-                                <Play className="w-2 h-2 fill-current"/> Écouter
-                            </span>
-                          </div>
-                          <p className="text-sm text-gray-800 leading-relaxed">{segment.text}</p>
-                        </div>
-                      </div>
-                    ))
+                      ));
+                    })()
                   )}
                 </div>
               )}
 
-              {/* CONTENU: STATISTIQUES */}
               {activeTab === 'statics' && (
-                <div>
-                  {meeting.recording?.diarization ? (
-                    <MeetingStats meetingId={meeting.id} />
-                  ) : (
-                    <p className="text-center text-gray-400 py-10">Aucune donnée de statistiques disponible.</p>
-                  )}
-                </div>
+                <div>{meeting.recording?.diarization ? <MeetingStats meetingId={meeting.id} /> : <p className="text-center text-gray-400 py-10">Aucune donnée statistique.</p>}</div>
               )}
-              {/* CONTENU: ASSISTANT */}
+
               {activeTab === 'assistant' && meeting.recording && (
-                <div className="max-w-2xl mx-auto">
-                  <MeetingAssistant recordingId={meeting.recording.id} />
-                </div>
+                <div className="max-w-2xl mx-auto"><MeetingAssistant recordingId={meeting.recording.id} /></div>
               )}
 
             </div>
           </div>
         )}
-
       </main>
     </div>
   );
-
 }
