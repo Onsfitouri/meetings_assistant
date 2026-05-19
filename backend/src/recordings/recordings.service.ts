@@ -77,17 +77,8 @@ export class RecordingsService {
         this.logger.log(`[DEBUG] Received transcription update for recording ${id}`);
         this.logger.log(`[DEBUG] Diarization type: ${typeof diarization}, isArray: ${Array.isArray(diarization)}`);
 
-        // 1. Update recording status and basic info
-        await this.recordingRepository.update(id, {
-            transcription,
-            speakers: speakers ? JSON.stringify(speakers) : undefined,
-            diarization: diarization ? (typeof diarization === 'string' ? diarization : JSON.stringify(diarization)) : undefined,
-            status: RecordingStatus.TRANSCRIBED,
-        });
-
-        // 2. Save granular segments
+        // Parse diarization early to get duration
         let segmentsToSave = diarization;
-
         if (typeof diarization === 'string') {
             try {
                 segmentsToSave = JSON.parse(diarization);
@@ -97,6 +88,23 @@ export class RecordingsService {
             }
         }
 
+        // Calculate duration from the last segment
+        let duration = 0;
+        if (segmentsToSave && Array.isArray(segmentsToSave) && segmentsToSave.length > 0) {
+            const lastSegment = segmentsToSave[segmentsToSave.length - 1];
+            duration = Math.floor(lastSegment.end || 0);
+        }
+
+        // 1. Update recording status and basic info
+        await this.recordingRepository.update(id, {
+            transcription,
+            speakers: speakers ? JSON.stringify(speakers) : undefined,
+            diarization: diarization ? (typeof diarization === 'string' ? diarization : JSON.stringify(diarization)) : undefined,
+            status: RecordingStatus.TRANSCRIBED,
+            duration: duration > 0 ? duration : undefined,
+        });
+
+        // 2. Save granular segments
         if (segmentsToSave && Array.isArray(segmentsToSave) && segmentsToSave.length > 0) {
             try {
                 // Clear existing segments (essential for re-processing)
@@ -303,6 +311,37 @@ export class RecordingsService {
         } catch (err) {
             throw new BadRequestException(`Redis indisponible : ${err.message}`);
         }
+    }
+
+    async renameSpeaker(id: string, oldName: string, newName: string, user: User): Promise<void> {
+        // Validation des accès
+        await this.findOne(id, user);
+
+        // 1. Mise à jour de tous les segments concernés
+        await this.segmentRepository.update(
+            { recordingId: id, speaker: oldName },
+            { speaker: newName }
+        );
+
+        // 2. Récupération pour reconstruire les données globales
+        const allSegments = await this.segmentRepository.find({
+            where: { recordingId: id },
+            order: { startTime: 'ASC' }
+        });
+
+        // 3. Reconstruire le bloc texte de transcription
+        const fullTranscription = allSegments
+            .map(s => `[${s.speaker}]: ${s.text}`)
+            .join('\n');
+
+        // 4. Mettre à jour la liste des locuteurs uniques
+        const uniqueSpeakers = Array.from(new Set(allSegments.map(s => s.speaker)));
+
+        // 5. Sauvegarder dans la table Recording
+        await this.recordingRepository.update(id, {
+            transcription: fullTranscription,
+            speakers: JSON.stringify(uniqueSpeakers)
+        });
     }
 
 }

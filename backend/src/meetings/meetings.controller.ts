@@ -86,7 +86,7 @@ export class MeetingsController {
     
     // On appelle directement le service qui simule le webhook
     await this.recordingsService.createFromWebhook(
-      objectName, // sessionId
+      meeting.id, // sessionId (sans l'extension, pour correspondre au Webhook Minio)
       minioUrl,
       objectName, // objectKey
       meeting.id  // On force le lien avec l'ID de la réunion créée

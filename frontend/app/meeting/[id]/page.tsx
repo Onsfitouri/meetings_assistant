@@ -53,6 +53,8 @@ export default function MeetingPage() {
   const [transcriptionSearch, setTranscriptionSearch] = useState('');
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [editingSpeakerName, setEditingSpeakerName] = useState<string | null>(null);
+  const [newSpeakerName, setNewSpeakerName] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const toast = useToast();
@@ -68,6 +70,35 @@ export default function MeetingPage() {
         toast.error('Erreur', 'Impossible de lancer la régénération.');
     } finally {
         setIsRegenerating(false);
+    }
+  };
+
+  const handleRenameSpeaker = async (oldName: string) => {
+    if (!meeting?.recording?.id) return;
+    try {
+        await api.patch(`/recordings/${meeting.recording.id}/rename-speaker`, { 
+            oldName, 
+            newName: newSpeakerName 
+        });
+        
+        // Update local state globally for all segments
+        if (meeting?.recording?.segments) {
+            const updatedSegments = meeting.recording.segments.map(s => 
+                s.speaker === oldName ? { ...s, speaker: newSpeakerName } : s
+            );
+            setMeeting({
+                ...meeting,
+                recording: {
+                    ...meeting.recording,
+                    segments: updatedSegments
+                }
+            });
+        }
+        setEditingSpeakerName(null);
+        toast.success('Succès', 'Nom du locuteur mis à jour');
+    } catch (err) {
+        console.error(err);
+        toast.error('Erreur', 'Impossible de renommer le locuteur');
     }
   };
 
@@ -407,9 +438,26 @@ export default function MeetingPage() {
                           <div className="flex-1">
                             <div className="flex items-center justify-between mb-1">
                               <div className="flex items-center gap-2">
-                                <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`}>
-                                  {segment.speaker}
-                                </span>
+                                {editingSpeakerName === segment.speaker ? (
+                                    <div className="flex items-center gap-1">
+                                        <input 
+                                            type="text" 
+                                            className="border border-blue-300 rounded px-2 py-0.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none w-32"
+                                            value={newSpeakerName}
+                                            onChange={(e) => setNewSpeakerName(e.target.value)}
+                                            autoFocus
+                                        />
+                                        <button onClick={() => handleRenameSpeaker(segment.speaker)} className="p-1 hover:bg-blue-50 rounded text-blue-600 transition"><Check className="w-3.5 h-3.5"/></button>
+                                        <button onClick={() => setEditingSpeakerName(null)} className="p-1 hover:bg-gray-100 rounded text-gray-400 transition"><X className="w-3.5 h-3.5"/></button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-1 group/speaker cursor-pointer" onClick={() => { setEditingSpeakerName(segment.speaker); setNewSpeakerName(segment.speaker); }}>
+                                        <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`} title="Cliquez pour renommer ce locuteur partout">
+                                          {segment.speaker}
+                                        </span>
+                                        <Edit2 className="w-3 h-3 opacity-0 group-hover/speaker:opacity-100 text-gray-400 transition" />
+                                    </div>
+                                )}
                                 <button 
                                   onClick={() => seekTo(segment.startTime)}
                                   className="opacity-0 group-hover:opacity-100 transition text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded flex items-center gap-1"
