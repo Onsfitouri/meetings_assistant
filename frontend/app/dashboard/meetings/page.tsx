@@ -1,11 +1,10 @@
-// frontend/app/dashboard/meetings/page.tsx
 'use client';
-
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import CreateMeetingModal from '@/components/CreateMeetingModal';
 import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X } from 'lucide-react';
 
 interface Meeting {
@@ -29,6 +28,12 @@ export default function MeetingsLibraryPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  
+  const handleMeetingCreated = (meetingId: string) => {
+    setIsModalOpen(false);
+    router.push(`/meeting/${meetingId}`);
+  };
 
   // Filtres avancés
   const [dateFilter, setDateFilter] = useState('all');
@@ -145,11 +150,11 @@ export default function MeetingsLibraryPage() {
           <p className="text-gray-500 mt-1">Retrouvez l'historique de vos réunions passées et à venir.</p>
         </div>
         <button 
-          onClick={handleCreateMeeting}
-          className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition"
-        >
-          <PlusCircle className="w-5 h-5" />
-          Nouvelle réunion
+            onClick={() => setIsModalOpen(true)}
+            className="px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition flex items-center gap-2"
+          >
+            <PlusCircle className="w-5 h-5" />
+            Nouvelle Réunion
         </button>
       </div>
 
@@ -358,6 +363,7 @@ export default function MeetingsLibraryPage() {
           ))
         )}
       </div>
+      <CreateMeetingModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSuccess={handleMeetingCreated} />
     </div>
   );
 }

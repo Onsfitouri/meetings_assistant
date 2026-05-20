@@ -104,6 +104,17 @@ export class RecordingsService {
             duration: duration > 0 ? duration : undefined,
         });
 
+        // Fetch recording with meeting to get metadata and chat history
+        let recordingWithMeeting;
+        try {
+            recordingWithMeeting = await this.recordingRepository.findOne({
+                where: { id },
+                relations: ['meeting'],
+            });
+        } catch (e) {
+            this.logger.warn(`Could not fetch meeting relation for recording ${id}`);
+        }
+
         // 2. Save granular segments
         if (segmentsToSave && Array.isArray(segmentsToSave) && segmentsToSave.length > 0) {
             try {
@@ -120,32 +131,6 @@ export class RecordingsService {
 
                 await this.segmentRepository.save(entities);
                 this.logger.log(`[SUCCESS] Saved ${entities.length} transcript segments for recording ${id}`);
-
-                // --- NEW: Trigger Vectorization for RAG ---
-                try {
-                    // Fetch recording with meeting to get metadata
-                    const recordingWithMeeting = await this.recordingRepository.findOne({
-                        where: { id },
-                        relations: ['meeting'],
-                    });
-
-                    const meetingMetadata = {
-                        meetingTitle: recordingWithMeeting?.meeting?.title || 'Réunion sans titre',
-                        meetingDate: recordingWithMeeting?.meeting?.startTime 
-                            ? new Date(recordingWithMeeting.meeting.startTime).toISOString().split('T')[0] 
-                            : new Date().toISOString().split('T')[0],
-                        participantsCount: speakers ? speakers.length : 0,
-                    };
-
-                    await this.vectorizeQueue.add('vectorize', { 
-                        recordingId: id, 
-                        segments: segmentsToSave,
-                        ...meetingMetadata
-                    });
-                    this.logger.log(`Recording ${id} queued for vectorization (RAG) with metadata: ${JSON.stringify(meetingMetadata)}`);
-                } catch (err) {
-                    this.logger.warn(`Redis unavailable – vectorization job not queued: ${err.message}`);
-                }
             } catch (err) {
                 this.logger.error(`Error saving transcript segments: ${err.message}`);
             }
@@ -153,10 +138,98 @@ export class RecordingsService {
             this.logger.warn(`No segments found in diarization payload for recording ${id}`);
         }
 
-        // 3. Publier dans les queues summary/semantic
+        // 3. Trigger AI Pipeline (Vectorization, Summary, Semantic Analysis)
+        if (recordingWithMeeting) {
+            await this.queueAIPipeline(recordingWithMeeting, segmentsToSave);
+        }
+    }
+
+    private async queueAIPipeline(recording: Recording, segmentsToSave: any[]): Promise<void> {
+        const id = recording.id;
+        
+        // Fetch recording with meeting to get metadata and chat history
+        let recordingWithMeeting;
         try {
-            await this.summaryQueue.add('summarize', { recordingId: id, transcription });
-            await this.semanticQueue.add('analyze', { recordingId: id, transcription });
+            recordingWithMeeting = await this.recordingRepository.findOne({
+                where: { id },
+                relations: ['meeting'],
+            });
+        } catch (e) {
+            this.logger.warn(`Could not fetch meeting relation for recording ${id} in queueAIPipeline`);
+            return;
+        }
+
+        if (!recordingWithMeeting) {
+            this.logger.warn(`Recording ${id} not found in queueAIPipeline`);
+            return;
+        }
+
+        const speakers = recordingWithMeeting.speakers ? JSON.parse(recordingWithMeeting.speakers) : [];
+
+        // 1. Trigger Vectorization for RAG (Transcripts + Chat)
+        try {
+            const meetingMetadata = {
+                meetingTitle: recordingWithMeeting.meeting?.title || 'Réunion sans titre',
+                meetingDate: recordingWithMeeting.meeting?.startTime 
+                    ? new Date(recordingWithMeeting.meeting.startTime).toISOString().split('T')[0] 
+                    : new Date().toISOString().split('T')[0],
+                participantsCount: speakers ? speakers.length : 0,
+            };
+
+            let chatSegments: { speaker: string; start: number; end: number; text: string }[] = [];
+            if (recordingWithMeeting.meeting?.chatHistory) {
+                try {
+                    const chatMsgs = typeof recordingWithMeeting.meeting.chatHistory === 'string' 
+                        ? JSON.parse(recordingWithMeeting.meeting.chatHistory) 
+                        : recordingWithMeeting.meeting.chatHistory;
+                    if (Array.isArray(chatMsgs)) {
+                        chatSegments = chatMsgs.map(msg => ({
+                            speaker: msg.speaker || 'Inconnu',
+                            start: 0,
+                            end: 0,
+                            text: `[MESSAGE ÉCRIT DANS LE CHAT] : ${msg.text}`
+                        }));
+                    }
+                } catch(e) {
+                    this.logger.error(`Error parsing chat history in queueAIPipeline: ${e.message}`);
+                }
+            }
+
+            // Normalize segment format (handles both frontend/raw and DB segment object models)
+            const mappedAudioSegments = (segmentsToSave || []).map(seg => ({
+                speaker: seg.speaker || 'Inconnu',
+                start: seg.start !== undefined ? seg.start : (seg.startTime || 0),
+                end: seg.end !== undefined ? seg.end : (seg.endTime || 0),
+                text: seg.text || ''
+            }));
+
+            const allSegmentsToVectorize = [...mappedAudioSegments, ...chatSegments];
+
+            if (allSegmentsToVectorize.length > 0) {
+                await this.vectorizeQueue.add('vectorize', { 
+                    recordingId: id, 
+                    segments: allSegmentsToVectorize,
+                    ...meetingMetadata
+                });
+                this.logger.log(`Recording ${id} queued for vectorization (RAG) with ${allSegmentsToVectorize.length} total segments (Audio: ${mappedAudioSegments.length}, Chat: ${chatSegments.length}).`);
+            } else {
+                this.logger.log(`No segments (audio or chat) to vectorize for recording ${id}.`);
+            }
+        } catch (err) {
+            this.logger.warn(`Redis unavailable – vectorization job not queued: ${err.message}`);
+        }
+
+        // 2. Publier dans les queues summary/semantic
+        try {
+            const chatHistory = recordingWithMeeting.meeting?.chatHistory;
+            const transcription = recordingWithMeeting.transcription;
+            if (transcription) {
+                await this.summaryQueue.add('summarize', { recordingId: id, transcription, chatHistory });
+                await this.semanticQueue.add('analyze', { recordingId: id, transcription, chatHistory });
+                this.logger.log(`Recording ${id} queued for summary/semantic analysis.`);
+            } else {
+                this.logger.warn(`No transcription text available to summarize/analyze for recording ${id}`);
+            }
         } catch (err) {
             this.logger.warn(`Redis unavailable – summary/semantic jobs not queued: ${err.message}`);
         }
@@ -299,17 +372,16 @@ export class RecordingsService {
             throw new BadRequestException('Aucune transcription disponible pour générer une synthèse');
         }
 
+        // Fetch segments from database to re-vectorize
+        const segments = await this.segmentRepository.find({
+            where: { recordingId: id },
+            order: { startTime: 'ASC' }
+        });
+
         try {
-            await this.summaryQueue.add('summarize', { 
-                recordingId: id, 
-                transcription: recording.transcription 
-            });
-            await this.semanticQueue.add('analyze', { 
-                recordingId: id, 
-                transcription: recording.transcription 
-            });
+            await this.queueAIPipeline(recording, segments);
         } catch (err) {
-            throw new BadRequestException(`Redis indisponible : ${err.message}`);
+            throw new BadRequestException(`Erreur lors du traitement IA : ${err.message}`);
         }
     }
 
@@ -342,6 +414,10 @@ export class RecordingsService {
             transcription: fullTranscription,
             speakers: JSON.stringify(uniqueSpeakers)
         });
+
+        // 6. Récupérer le recording mis à jour et re-vectoriser/re-synthétiser
+        const recording = await this.findOne(id, user);
+        await this.queueAIPipeline(recording, allSegments);
     }
 
 }

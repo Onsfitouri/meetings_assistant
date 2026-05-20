@@ -38,10 +38,14 @@ def clean_json_response(text: str) -> str:
 
 summary_prompt = ChatPromptTemplate.from_template("""
 Tu es un assistant spécialisé dans l'analyse de réunions professionnelles.
-Analyse la transcription suivante et génère un compte rendu structuré.
+Analyse la transcription audio et le chat écrit suivants pour générer un compte rendu structuré. S'il y a des liens importants ou des accords pris dans le chat, inclus-les.
 
-Transcription:
+Transcription Audio:
 {transcription}
+
+Chat Écrit (messages tapés pendant la réunion):
+{chat}
+
 
 Génère un JSON avec cette structure exacte:
 {{
@@ -58,10 +62,13 @@ Réponds UNIQUEMENT avec le JSON, sans texte supplémentaire.
 
 semantic_prompt = ChatPromptTemplate.from_template("""
 Tu es un expert en analyse sémantique de contenu.
-Analyse la transcription suivante d'une réunion professionnelle.
+Analyse la transcription audio et le chat écrit suivants d'une réunion professionnelle.
 
-Transcription:
+Transcription Audio:
 {transcription}
+
+Chat Écrit:
+{chat}
 
 Génère un JSON avec cette structure exacte:
 {{
@@ -82,13 +89,23 @@ Réponds UNIQUEMENT avec le JSON, sans texte supplémentaire.
 def process_summary(job_data: dict):
     recording_id = job_data.get('recordingId')
     transcription = job_data.get('transcription')
+    chat_history_raw = job_data.get('chatHistory')
+
+    chat_text = "Aucun message dans le chat."
+    if chat_history_raw:
+        try:
+            chat_msgs = json.loads(chat_history_raw) if isinstance(chat_history_raw, str) else chat_history_raw
+            if isinstance(chat_msgs, list) and len(chat_msgs) > 0:
+                chat_text = "\n".join([f"[{m.get('time', '')}] {m.get('speaker', 'Inconnu')}: {m.get('text', '')}" for m in chat_msgs])
+        except:
+            pass
 
     print(f"Processing summary for recording: {recording_id}")
 
     # Appel LLM
     try:
         chain = summary_prompt | llm
-        response = chain.invoke({'transcription': transcription})
+        response = chain.invoke({'transcription': transcription, 'chat': chat_text})
         result = json.loads(clean_json_response(response.content))
 
         print(f"Summary generated for recording: {recording_id}")
@@ -106,13 +123,23 @@ def process_summary(job_data: dict):
 def process_semantic(job_data: dict):
     recording_id = job_data.get('recordingId')
     transcription = job_data.get('transcription')
+    chat_history_raw = job_data.get('chatHistory')
     
+    chat_text = "Aucun message dans le chat."
+    if chat_history_raw:
+        try:
+            chat_msgs = json.loads(chat_history_raw) if isinstance(chat_history_raw, str) else chat_history_raw
+            if isinstance(chat_msgs, list) and len(chat_msgs) > 0:
+                chat_text = "\n".join([f"[{m.get('time', '')}] {m.get('speaker', 'Inconnu')}: {m.get('text', '')}" for m in chat_msgs])
+        except:
+            pass
+            
     print(f"Processing semantic analysis for recording: {recording_id}")
 
     # Appel LLM
     try:
         chain = semantic_prompt | llm
-        response = chain.invoke({'transcription': transcription})
+        response = chain.invoke({'transcription': transcription, 'chat': chat_text})
         result = json.loads(clean_json_response(response.content.strip()))
 
         print(f"Semantic analysis done for recording: {recording_id}")
