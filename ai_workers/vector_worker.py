@@ -133,6 +133,13 @@ def process_ingestion(job_data: dict):
         )
         documents.append(doc)
 
+    # Nettoyage des anciens documents pour éviter les doublons lors des re-vectorisations
+    try:
+        vector_db._collection.delete(where={"recordingId": recording_id})
+        print(f"Cleared existing vectorized segments for recording {recording_id}")
+    except Exception as e:
+        print(f"Warning: Could not clear old segments for recording {recording_id}: {e}")
+
     # Ajout à ChromaDB avec Retry
     max_retries = 3
     for attempt in range(max_retries):

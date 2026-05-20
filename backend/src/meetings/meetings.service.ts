@@ -7,6 +7,8 @@ import { User } from '../users/user.entity';
 import { UserRole } from '../users/role.enum';
 import { MailerService } from '../mailer/mailer.service';
 import { In } from 'typeorm';
+import { RecordingsService } from '../recordings/recordings.service';
+import { RecordingStatus } from '../recordings/recording.entity';
 
 @Injectable()
 export class MeetingsService {
@@ -15,6 +17,7 @@ export class MeetingsService {
         private meetingRepository: Repository<Meeting>,
 
         private mailerService: MailerService,
+        private recordingsService: RecordingsService,
     ) { }
 
     // --- Méthodes pour le Controller (API Frontend) ---
@@ -172,6 +175,31 @@ export class MeetingsService {
         speakers,
         speakerCount: speakers.length
         };
+    }
+
+    async saveChatHistory(id: string, chatHistory: any[], user: User): Promise<void> {
+        const meeting = await this.findOne(id, user); // verifies access
+        await this.meetingRepository.update(id, {
+            chatHistory: JSON.stringify(chatHistory)
+        });
+
+        // Fix race condition: if the meeting already has a recording and the transcription
+        // has finished, the pipeline processed an empty chat history.
+        // We re-run the AI pipeline to vectorize and synthesize with the new chat messages.
+        if (meeting.recording) {
+            const status = meeting.recording.status;
+            if (
+                status === RecordingStatus.TRANSCRIBED ||
+                status === RecordingStatus.SUMMARIZING ||
+                status === RecordingStatus.COMPLETED
+            ) {
+                try {
+                    await this.recordingsService.regenerateAnalysis(meeting.recording.id, user);
+                } catch (err) {
+                    console.error(`Failed to auto-reprocess AI pipeline after chat update: ${err.message}`);
+                }
+            }
+        }
     }
 
     async remove(id: string, user: User): Promise<void> {

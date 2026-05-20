@@ -1,12 +1,11 @@
-// frontend/app/dashboard/meetings/page.tsx
 'use client';
-
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2 } from 'lucide-react';
+import CreateMeetingModal from '@/components/CreateMeetingModal';
+import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X } from 'lucide-react';
 
 interface Meeting {
   id: string;
@@ -27,6 +26,19 @@ export default function MeetingsLibraryPage() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [activeTab, setActiveTab] = useState('Toutes');
   const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  
+  const handleMeetingCreated = (meetingId: string) => {
+    setIsModalOpen(false);
+    router.push(`/meeting/${meetingId}`);
+  };
+
+  // Filtres avancés
+  const [dateFilter, setDateFilter] = useState('all');
+  const [durationFilter, setDurationFilter] = useState('all');
+  const [participantsFilter, setParticipantsFilter] = useState('all');
 
   // Chargement des données
   useEffect(() => {
@@ -67,11 +79,64 @@ export default function MeetingsLibraryPage() {
 
   // Logique de filtrage
   const filteredMeetings = meetings.filter(m => {
-    if (activeTab === 'Toutes') return true;
-    if (activeTab === 'Terminées') return m.status === 'processed';
-    if (activeTab === 'En cours') return m.status === 'in_progress' || m.status === 'transcribing';
-    if (activeTab === 'Planifiées') return m.status === 'scheduled';
-    return true;
+    // Tab filter
+    let tabMatch = true;
+    if (activeTab === 'Terminées') tabMatch = m.status === 'processed';
+    else if (activeTab === 'En cours') tabMatch = m.status === 'in_progress' || m.status === 'transcribing';
+    else if (activeTab === 'Planifiées') tabMatch = m.status === 'scheduled';
+
+    // Search filter
+    let searchMatch = true;
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      searchMatch = m.title.toLowerCase().includes(query) || 
+                    (m.team?.name?.toLowerCase().includes(query) ?? false);
+    }
+
+    // Advanced filters
+    let advancedMatch = true;
+    if (isAdvancedFiltersOpen) {
+      // Date filter
+      if (dateFilter !== 'all') {
+        const meetingDate = new Date(m.createdAt);
+        const now = new Date();
+        if (dateFilter === 'today') {
+          advancedMatch = advancedMatch && meetingDate.toDateString() === now.toDateString();
+        } else if (dateFilter === 'this_week') {
+          const lastWeek = new Date(now.setDate(now.getDate() - 7));
+          advancedMatch = advancedMatch && meetingDate >= lastWeek;
+        } else if (dateFilter === 'this_month') {
+          const lastMonth = new Date(now.setMonth(now.getMonth() - 1));
+          advancedMatch = advancedMatch && meetingDate >= lastMonth;
+        }
+      }
+
+      // Duration filter
+      if (durationFilter !== 'all') {
+        const duration = m.recording?.duration || 0;
+        if (durationFilter === 'short') {
+          advancedMatch = advancedMatch && duration < 1800; // < 30m
+        } else if (durationFilter === 'medium') {
+          advancedMatch = advancedMatch && duration >= 1800 && duration <= 3600; // 30m-60m
+        } else if (durationFilter === 'long') {
+          advancedMatch = advancedMatch && duration > 3600; // > 60m
+        }
+      }
+
+      // Participants filter
+      if (participantsFilter !== 'all') {
+        const count = getParticipantCount(m.recording?.speakers);
+        if (participantsFilter === 'small') {
+          advancedMatch = advancedMatch && count >= 1 && count <= 2;
+        } else if (participantsFilter === 'medium') {
+          advancedMatch = advancedMatch && count >= 3 && count <= 5;
+        } else if (participantsFilter === 'large') {
+          advancedMatch = advancedMatch && count > 5;
+        }
+      }
+    }
+
+    return tabMatch && searchMatch && advancedMatch;
   });
 
   const tabs = ['Toutes', 'Terminées', 'En cours', 'Planifiées'];
@@ -85,38 +150,146 @@ export default function MeetingsLibraryPage() {
           <p className="text-gray-500 mt-1">Retrouvez l'historique de vos réunions passées et à venir.</p>
         </div>
         <button 
-          onClick={handleCreateMeeting}
-          className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition"
-        >
-          <PlusCircle className="w-5 h-5" />
-          Nouvelle réunion
+            onClick={() => setIsModalOpen(true)}
+            className="px-6 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition flex items-center gap-2"
+          >
+            <PlusCircle className="w-5 h-5" />
+            Nouvelle Réunion
         </button>
       </div>
+
+      {/* Barre de recherche et Filtres avancés */}
+      <div className="mb-6 flex flex-col md:flex-row gap-4 items-center justify-between bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+        <div className="relative w-full md:w-96">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <Search className="h-5 w-5 text-gray-400" />
+          </div>
+          <input
+            type="text"
+            placeholder="Rechercher par titre ou équipe..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="block w-full pl-10 pr-10 py-2 border border-gray-200 rounded-lg leading-5 bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white sm:text-sm transition"
+          />
+          {searchQuery && (
+            <button 
+              onClick={() => setSearchQuery('')}
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        
+        <div className="flex items-center gap-3 w-full md:w-auto">
+          <button 
+            onClick={() => setIsAdvancedFiltersOpen(!isAdvancedFiltersOpen)}
+            className={`flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-medium transition ${
+              isAdvancedFiltersOpen 
+                ? 'bg-blue-50 border-blue-200 text-blue-700' 
+                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+            }`}
+          >
+            <Filter className="w-4 h-4" />
+            Filtres avancés
+          </button>
+        </div>
+      </div>
+
+      {/* Advanced Filters Dropdown */}
+      {isAdvancedFiltersOpen && (
+        <div className="mb-6 p-5 bg-white rounded-xl shadow-sm border border-gray-200 animate-in fade-in slide-in-from-top-2">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Date Filter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
+              <select 
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              >
+                <option value="all">Toutes les dates</option>
+                <option value="today">Aujourd'hui</option>
+                <option value="this_week">7 derniers jours</option>
+                <option value="this_month">30 derniers jours</option>
+              </select>
+            </div>
+
+            {/* Duration Filter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Durée</label>
+              <select 
+                value={durationFilter}
+                onChange={(e) => setDurationFilter(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              >
+                <option value="all">Toutes les durées</option>
+                <option value="short">Courte (&lt; 30 min)</option>
+                <option value="medium">Moyenne (30-60 min)</option>
+                <option value="long">Longue (&gt; 1h)</option>
+              </select>
+            </div>
+
+            {/* Participants Filter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Participants</label>
+              <select 
+                value={participantsFilter}
+                onChange={(e) => setParticipantsFilter(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              >
+                <option value="all">Tous</option>
+                <option value="small">Petit groupe (1-2)</option>
+                <option value="medium">Équipe (3-5)</option>
+                <option value="large">Grand groupe (&gt; 5)</option>
+              </select>
+            </div>
+          </div>
+          
+          <div className="mt-4 flex justify-end">
+            <button 
+              onClick={() => {
+                setDateFilter('all');
+                setDurationFilter('all');
+                setParticipantsFilter('all');
+              }}
+              className="text-sm text-gray-500 hover:text-red-500 transition"
+            >
+              Réinitialiser les filtres
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="mb-6 border-b border-gray-200">
         <nav className="flex gap-8" aria-label="Tabs">
-          {tabs.map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition ${
-                activeTab === tab
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {tab} 
-              {/* Affichage du count (optionnel) */}
-              <span className="ml-2 bg-gray-100 text-gray-600 py-0.5 px-2.5 rounded-full text-xs">
-                {tab === 'Toutes' ? meetings.length : meetings.filter(m => 
-                    (tab === 'Terminées' && m.status === 'processed') ||
-                    (tab === 'En cours' && (m.status === 'in_progress' || m.status === 'transcribing')) ||
-                    (tab === 'Planifiées' && m.status === 'scheduled')
-                ).length}
-              </span>
-            </button>
-          ))}
+          {tabs.map((tab) => {
+            // Count using only the tab filter (ignoring text search for the tab counter to show total available per category)
+            const count = meetings.filter(m => {
+              if (tab === 'Terminées') return m.status === 'processed';
+              if (tab === 'En cours') return m.status === 'in_progress' || m.status === 'transcribing';
+              if (tab === 'Planifiées') return m.status === 'scheduled';
+              return true; // 'Toutes'
+            }).length;
+
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`py-4 px-1 border-b-2 font-medium text-sm transition ${
+                  activeTab === tab
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {tab} 
+                <span className="ml-2 bg-gray-100 text-gray-600 py-0.5 px-2.5 rounded-full text-xs">
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </nav>
       </div>
 
@@ -190,6 +363,7 @@ export default function MeetingsLibraryPage() {
           ))
         )}
       </div>
+      <CreateMeetingModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSuccess={handleMeetingCreated} />
     </div>
   );
 }

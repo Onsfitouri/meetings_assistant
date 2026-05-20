@@ -1,12 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
-  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw
+  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -23,6 +23,7 @@ interface Meeting {
   status: string;
   jitsiRoomName: string;
   createdAt: string;
+  chatHistory?: string | any[];
   recording?: {
     id: string;
     duration: number;
@@ -48,13 +49,17 @@ export default function MeetingPage() {
   const { user } = useAuth();
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'synthese' | 'actions' | 'assistant'>('synthese');
+  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'chat' | 'synthese' | 'actions' | 'assistant'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [transcriptionSearch, setTranscriptionSearch] = useState('');
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [editingSpeakerName, setEditingSpeakerName] = useState<string | null>(null);
+  const [newSpeakerName, setNewSpeakerName] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]); // Nouvel état pour le chat
+  const chatMessagesRef = useRef<any[]>([]);
   const toast = useToast();
 
   const handleRegenerate = async () => {
@@ -68,6 +73,35 @@ export default function MeetingPage() {
         toast.error('Erreur', 'Impossible de lancer la régénération.');
     } finally {
         setIsRegenerating(false);
+    }
+  };
+
+  const handleRenameSpeaker = async (oldName: string) => {
+    if (!meeting?.recording?.id) return;
+    try {
+        await api.patch(`/recordings/${meeting.recording.id}/rename-speaker`, { 
+            oldName, 
+            newName: newSpeakerName 
+        });
+        
+        // Update local state globally for all segments
+        if (meeting?.recording?.segments) {
+            const updatedSegments = meeting.recording.segments.map(s => 
+                s.speaker === oldName ? { ...s, speaker: newSpeakerName } : s
+            );
+            setMeeting({
+                ...meeting,
+                recording: {
+                    ...meeting.recording,
+                    segments: updatedSegments
+                }
+            });
+        }
+        setEditingSpeakerName(null);
+        toast.success('Succès', 'Nom du locuteur mis à jour');
+    } catch (err) {
+        console.error(err);
+        toast.error('Erreur', 'Impossible de renommer le locuteur');
     }
   };
 
@@ -133,6 +167,12 @@ export default function MeetingPage() {
     };
     fetchStreamUrl();
   }, [meeting?.recording?.id]);
+
+  useEffect(() => {
+    if (meeting && !meeting.recording && meeting.chatHistory) {
+      setActiveTab('chat');
+    }
+  }, [meeting]);
 
   const formatDuration = (seconds: number | undefined) => {
     if (!seconds) return '--:--';
@@ -237,6 +277,40 @@ export default function MeetingPage() {
                 configOverwrite={{ startWithAudioMuted: false, startWithVideoMuted: false, prejoinPageEnabled: false }}
                 interfaceConfigOverwrite={{ SHOW_JITSI_WATERMARK: false }}
                 userInfo={{ displayName: user?.name || 'Guest', email: user?.email || 'guest@example.com' }}
+                onApiReady={(externalApi) => {
+                  console.log("Jitsi API Ready - Écoute du chat activée");
+                  
+                  externalApi.addListener('incomingMessage', (event: any) => {
+                    console.log("Nouveau message reçu dans Jitsi :", event);
+                    const newMsg = { speaker: event.nick || event.from, text: event.message, time: new Date() };
+                    setChatMessages(prev => {
+                      const updated = [...prev, newMsg];
+                      chatMessagesRef.current = updated;
+                      return updated;
+                    });
+                  });
+              
+                  externalApi.addListener('outgoingMessage', (event: any) => {
+                    console.log("J'ai envoyé un message :", event);
+                    const newMsg = { speaker: user?.name || 'Moi', text: event.message, time: new Date() };
+                    setChatMessages(prev => {
+                      const updated = [...prev, newMsg];
+                      chatMessagesRef.current = updated;
+                      return updated;
+                    });
+                  });
+                }}
+                onReadyToClose={async () => {
+                  console.log("Fermeture de la réunion. Sauvegarde du chat...", chatMessagesRef.current);
+                  if (chatMessagesRef.current.length > 0) {
+                      try {
+                          await api.patch(`/meetings/${meeting.id}/chat`, { chatHistory: chatMessagesRef.current });
+                      } catch (err) {
+                          console.error("Erreur lors de la sauvegarde du chat:", err);
+                      }
+                  }
+                  window.location.reload(); // Ou rediriger vers le dashboard
+                }}
                 getIFrameRef={(node) => {
                   if (node) {
                     node.style.width = '100%'; node.style.height = '100%';
@@ -265,19 +339,24 @@ export default function MeetingPage() {
         </div>
         )}
 
-        {meeting.recording && (
+        {(meeting.recording || meeting.chatHistory) && (
           <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
             
             <div className="flex border-b border-gray-200 bg-gray-50">
               <button onClick={() => setActiveTab('synthese')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'synthese' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Sparkles className="w-4 h-4"/> Synthèse</button>
               <button onClick={() => setActiveTab('actions')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'actions' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ListChecks className="w-4 h-4"/> Actions</button>
               <button onClick={() => setActiveTab('transcription')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'transcription' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><FileText className="w-4 h-4"/> Transcription</button>
+              <button onClick={() => setActiveTab('chat')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'chat' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageCircle className="w-4 h-4"/> Chat Écrit</button>
               <button onClick={() => setActiveTab('statics')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Users className="w-4 h-4"/> Statistiques</button>
               <button onClick={() => setActiveTab('assistant')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'assistant' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageSquare className="w-4 h-4"/> Assistant IA</button>
             </div>
 
             <div className="p-6 min-h-[400px]">
               
+              {activeTab === 'synthese' && !summaryData && (
+                <p className="text-center text-gray-400 py-10">Aucune synthèse disponible pour cette réunion.</p>
+              )}
+
               {activeTab === 'synthese' && summaryData && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="md:col-span-3 bg-blue-50 p-6 rounded-xl border border-blue-100">
@@ -332,6 +411,10 @@ export default function MeetingPage() {
                      </div>
                   </div>
                 </div>
+              )}
+
+              {activeTab === 'actions' && !summaryData && (
+                <p className="text-center text-gray-400 py-10">Aucune action détectée pour cette réunion.</p>
               )}
 
               {activeTab === 'actions' && summaryData && (
@@ -407,9 +490,26 @@ export default function MeetingPage() {
                           <div className="flex-1">
                             <div className="flex items-center justify-between mb-1">
                               <div className="flex items-center gap-2">
-                                <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`}>
-                                  {segment.speaker}
-                                </span>
+                                {editingSpeakerName === segment.speaker ? (
+                                    <div className="flex items-center gap-1">
+                                        <input 
+                                            type="text" 
+                                            className="border border-blue-300 rounded px-2 py-0.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none w-32"
+                                            value={newSpeakerName}
+                                            onChange={(e) => setNewSpeakerName(e.target.value)}
+                                            autoFocus
+                                        />
+                                        <button onClick={() => handleRenameSpeaker(segment.speaker)} className="p-1 hover:bg-blue-50 rounded text-blue-600 transition"><Check className="w-3.5 h-3.5"/></button>
+                                        <button onClick={() => setEditingSpeakerName(null)} className="p-1 hover:bg-gray-100 rounded text-gray-400 transition"><X className="w-3.5 h-3.5"/></button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-1 group/speaker cursor-pointer" onClick={() => { setEditingSpeakerName(segment.speaker); setNewSpeakerName(segment.speaker); }}>
+                                        <span className={`font-bold text-sm ${speakerColors[segment.speaker]?.replace('bg-', 'text-') || 'text-gray-600'}`} title="Cliquez pour renommer ce locuteur partout">
+                                          {segment.speaker}
+                                        </span>
+                                        <Edit2 className="w-3 h-3 opacity-0 group-hover/speaker:opacity-100 text-gray-400 transition" />
+                                    </div>
+                                )}
                                 <button 
                                   onClick={() => seekTo(segment.startTime)}
                                   className="opacity-0 group-hover:opacity-100 transition text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded flex items-center gap-1"
@@ -462,6 +562,40 @@ export default function MeetingPage() {
                         </div>
                       ));
                     })()
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'chat' && (
+                <div className="space-y-4 max-w-4xl mx-auto">
+                  {(!meeting.chatHistory || meeting.chatHistory === '[]') ? (
+                    <p className="text-center text-gray-400 py-10">Aucun message n'a été échangé dans le chat pendant cette réunion.</p>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      {(() => {
+                        try {
+                          const parsedChat = typeof meeting.chatHistory === 'string' ? JSON.parse(meeting.chatHistory) : meeting.chatHistory;
+                          return (parsedChat as any[]).map((msg, idx) => {
+                            const isMe = msg.speaker === user?.name || msg.speaker === 'Moi';
+                            return (
+                              <div key={idx} className={`flex gap-3 ${isMe ? 'flex-row-reverse' : ''}`}>
+                                <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-white text-xs font-bold shadow-sm ${speakerColors[msg.speaker] || speakerColors.default}`}>
+                                  {getInitials(msg.speaker)}
+                                </div>
+                                <div className={`flex flex-col max-w-[80%] ${isMe ? 'items-end' : 'items-start'}`}>
+                                  <span className="text-xs text-gray-500 mb-1">{msg.speaker} • {new Date(msg.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                                  <div className={`p-3 text-sm shadow-sm ${isMe ? 'bg-blue-600 text-white rounded-2xl rounded-tr-sm' : 'bg-gray-100 text-gray-800 rounded-2xl rounded-tl-sm'}`}>
+                                    {msg.text}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          });
+                        } catch (e) {
+                          return <p className="text-center text-red-400 py-10">Erreur lors de la lecture du chat.</p>;
+                        }
+                      })()}
+                    </div>
                   )}
                 </div>
               )}

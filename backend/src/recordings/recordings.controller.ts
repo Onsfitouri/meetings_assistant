@@ -91,4 +91,16 @@ export class RecordingsController {
     return this.recordingsService.regenerateAnalysis(id, req.user);
   }
 
+  @Patch(':id/rename-speaker')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.TEAM_LEAD)
+  renameSpeaker(
+    @Param('id') id: string,
+    @Body('oldName') oldName: string,
+    @Body('newName') newName: string,
+    @Req() req,
+  ) {
+    return this.recordingsService.renameSpeaker(id, oldName, newName, req.user);
+  }
+
 }

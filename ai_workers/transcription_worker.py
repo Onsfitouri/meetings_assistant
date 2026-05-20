@@ -51,14 +51,16 @@ def consolidate_speakers(segments):
     sample_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in segments[:120]])
     
     prompt = f"""
-    Analyse cette transcription de réunion et identifie si plusieurs identifiants de locuteurs (speaker_1, speaker_2, etc.) appartiennent en réalité à la même personne.
-    Base-toi sur le contexte, les noms cités, les présentations, et la continuité du dialogue.
+    Analyse cette transcription de réunion. Il peut s'agir d'une réunion multilingue (ex: Anglais et Arabe alternés).
+    Identifie si plusieurs identifiants de locuteurs (speaker_1, speaker_2, etc.) appartiennent en réalité à la même personne.
+    ATTENTION CRITIQUE : Il est très fréquent que l'algorithme audio crée un "nouveau" locuteur lorsqu'une personne change de langue (passe de l'anglais à l'arabe par exemple).
+    Base-toi sur le contexte, les noms cités, le flux de la conversation et les traductions pour fusionner ces voix.
 
     Transcription :
     {sample_text}
 
-    Réponds UNIQUEMENT avec un JSON de mapping au format : {{"speaker_doublon": "speaker_principal"}}.
-    Exemple : {{"speaker_4": "speaker_3"}} signifie que speaker_4 est en fait speaker_3.
+    Réponds UNIQUEMENT avec un dictionnaire JSON de mapping au format : {{"speaker_doublon": "speaker_principal"}}.
+    Exemple : {{"speaker_4": "speaker_3"}} signifie que speaker_4 est la même personne que speaker_3.
     Si aucune fusion n'est nécessaire, réponds {{}}.
     """
 

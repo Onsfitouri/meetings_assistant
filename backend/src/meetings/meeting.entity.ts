@@ -57,6 +57,9 @@ export class Meeting {
   @Column({ default: false })
   isRecorded: boolean;
 
+  @Column({ type: 'text', nullable: true })
+  chatHistory: string;
+
   @Column({ type: 'enum', enum: MeetingStatus, default: MeetingStatus.SCHEDULED })
   status: MeetingStatus;
 
