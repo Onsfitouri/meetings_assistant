@@ -10,6 +10,7 @@ import {
   Settings, 
   LogOut,
   FileText,
+  StickyNote,
   User,
   Sparkles
 } from 'lucide-react';
@@ -18,6 +19,8 @@ const navItems = [
   { name: 'Tableau de bord', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Assistant AI', href: '/dashboard/assistant', icon: Sparkles },
   { name: 'Réunions', href: '/dashboard/meetings', icon: Calendar },
+  { name: 'Calendrier', href: '/dashboard/calendar', icon: Calendar },
+  { name: 'Notes', href: '/dashboard/notes', icon: StickyNote },
   { name: 'Équipes', href: '/dashboard/teams', icon: Users },
   { name: 'Rapports', href: '/dashboard/reports', icon: FileText },
   { name: 'Paramètres', href: '/dashboard/settings', icon: Settings },

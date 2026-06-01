@@ -4,6 +4,7 @@ import { MeetingsService } from './meetings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Meeting, MeetingStatus } from './meeting.entity';
 import { RecordingsService } from '../recordings/recordings.service';
+import { NotesService } from '../notes/notes.service';
 import { Request } from 'express';
 import { User } from '../users/user.entity';
 import * as Minio from 'minio';
@@ -18,8 +19,12 @@ interface RequestWithUser extends Request {
 @UseGuards(JwtAuthGuard) // Protéger toutes les routes de ce contrôleur
 export class MeetingsController {
   private minioClient: Minio.Client;
-  constructor(private readonly meetingsService: MeetingsService, private readonly recordingsService: RecordingsService,
-    private configService: ConfigService,) {
+  constructor(
+    private readonly meetingsService: MeetingsService,
+    private readonly recordingsService: RecordingsService,
+    private readonly notesService: NotesService,
+    private configService: ConfigService,
+  ) {
       this.minioClient = new Minio.Client({
       endPoint: this.configService.get('MINIO_ENDPOINT', 'localhost'),
       port: parseInt(this.configService.get('MINIO_PORT', '9000')),
@@ -98,6 +103,20 @@ export class MeetingsController {
     @Get(':id/stats')
     async getStats(@Param('id') id: string, @Req() req: RequestWithUser) {
       return this.meetingsService.getMeetingStats(id, req.user);
+    }
+
+    @Get(':id/notes')
+    async getMeetingNotes(@Param('id') id: string, @Req() req: RequestWithUser) {
+      return this.notesService.getMeetingNotes(id, req.user);
+    }
+
+    @Post(':id/notes')
+    async createMeetingNote(
+      @Param('id') id: string,
+      @Body('content') content: string,
+      @Req() req: RequestWithUser,
+    ) {
+      return this.notesService.createNote(id, content, req.user);
     }
 
     @Patch(':id/chat')

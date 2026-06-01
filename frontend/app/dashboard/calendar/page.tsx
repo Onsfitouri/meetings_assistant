@@ -1,0 +1,298 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, ExternalLink, Users } from 'lucide-react';
+import Link from 'next/link';
+import api from '@/lib/api';
+import CreateMeetingModal from '@/components/CreateMeetingModal';
+
+const daysOfWeek = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+
+function getMonthMatrix(year: number, month: number) {
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const startWeekday = firstDay.getDay();
+  const totalDays = lastDay.getDate();
+
+  const matrix: Array<Array<number | null>> = [];
+  let currentDay = 1;
+
+  for (let week = 0; week < 6; week += 1) {
+    const weekRow: Array<number | null> = [];
+    for (let weekday = 0; weekday < 7; weekday += 1) {
+      if (week === 0 && weekday < startWeekday) {
+        weekRow.push(null);
+      } else if (currentDay > totalDays) {
+        weekRow.push(null);
+      } else {
+        weekRow.push(currentDay);
+        currentDay += 1;
+      }
+    }
+    matrix.push(weekRow);
+  }
+
+  return matrix;
+}
+
+interface MeetingEvent {
+  id: string;
+  title: string;
+  date: Date;
+  type: string;
+  participants?: number;
+}
+
+interface ApiMeeting {
+  id: string;
+  title: string;
+  createdAt: string;
+  startTime?: number | string;
+  status?: string;
+}
+
+export default function CalendarPage() {
+  const router = useRouter();
+  const [events, setEvents] = useState<MeetingEvent[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    api.get<ApiMeeting[]>('/meetings')
+      .then((res) => {
+        const meetings = res.data || [];
+
+        const mappedEvents = meetings
+          .map((meeting) => {
+            const startValue = meeting.startTime ?? meeting.createdAt;
+            const date = typeof startValue === 'number'
+              ? new Date(startValue)
+              : new Date(startValue);
+
+            if (Number.isNaN(date.getTime())) return null;
+
+            return {
+              id: meeting.id,
+              title: meeting.title || 'Réunion',
+              date,
+              type: meeting.status === 'processed' ? 'archive' : 'meeting',
+            } as MeetingEvent;
+          })
+          .filter((event): event is MeetingEvent => event !== null);
+
+        setEvents(mappedEvents);
+      })
+      .catch(() => setEvents([]))
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  const handleMeetingCreated = (meetingId: string) => {
+    setIsModalOpen(false);
+    router.push(`/meeting/${meetingId}`);
+  };
+
+  const openDateMeetings = (date: Date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateParam = `${year}-${month}-${day}`;
+    router.push(`/dashboard/meetings?date=${dateParam}`);
+  };
+
+  const today = new Date();
+  const [currentDate, setCurrentDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+
+  const matrix = useMemo(
+    () => getMonthMatrix(currentDate.getFullYear(), currentDate.getMonth()),
+    [currentDate],
+  );
+
+  const previousMonth = () => {
+    setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  };
+
+  const nextMonth = () => {
+    setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  };
+
+  const monthLabel = currentDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+  const monthEvents = useMemo(
+    () => events.filter((event) => (
+      event.date.getFullYear() === currentDate.getFullYear()
+      && event.date.getMonth() === currentDate.getMonth()
+    )),
+    [events, currentDate],
+  );
+
+  const eventsByDay = useMemo(() => {
+    return monthEvents.reduce((acc, event) => {
+      const day = event.date.getDate();
+      const list = acc[day] ?? [];
+      list.push(event);
+      acc[day] = list;
+      return acc;
+    }, {} as Record<number, MeetingEvent[]>);
+  }, [monthEvents]);
+
+  const todayEvents = useMemo(() => events.filter((event) => {
+    const date = event.date;
+    return date.getDate() === today.getDate()
+      && date.getMonth() === today.getMonth()
+      && date.getFullYear() === today.getFullYear();
+  }), [events, today]);
+
+  return (
+    <div className="p-8 bg-slate-50 min-h-screen">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h1 className="text-3xl font-semibold text-slate-900">Calendrier</h1>
+          <p className="mt-2 text-sm text-slate-500 max-w-2xl">
+            Suivez vos réunions planifiées et synchronisez votre agenda. Une intégration Google Calendar pourra être ajoutée plus tard.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={previousMonth}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+          >
+            <ChevronLeft className="w-4 h-4" /> Mois précédent
+          </button>
+          <button
+            onClick={nextMonth}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+          >
+            Mois suivant <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-8 grid gap-6 xl:grid-cols-[1.8fr_1fr]">
+        <section className="rounded-[32px] bg-white p-6 shadow-sm border border-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
+                <CalendarDays className="w-4 h-4" /> {monthLabel}
+              </span>
+              <p className="mt-2 text-sm text-slate-500">Affichage mensuel des réunions à venir.</p>
+            </div>
+            <button onClick={() => setIsModalOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800">
+              <Plus className="w-4 h-4" /> Ajouter un événement
+            </button>
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <div className="grid grid-cols-7 gap-2 text-center text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              {daysOfWeek.map((day) => (
+                <div key={day} className="py-2">{day}</div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-2 mt-3">
+              {matrix.flatMap((week, weekIndex) =>
+                week.map((day, dayIndex) => {
+                  const isToday = day === today.getDate() && currentDate.getMonth() === today.getMonth() && currentDate.getFullYear() === today.getFullYear();
+                  const dayEvents = day ? eventsByDay[day] ?? [] : [];
+                  const eventForDay = dayEvents[0] ?? null;
+                  const canOpen = dayEvents.length > 0 && day !== null;
+
+                  return (
+                    <div
+                      key={`${weekIndex}-${dayIndex}`}
+                      onClick={() => canOpen && openDateMeetings(new Date(currentDate.getFullYear(), currentDate.getMonth(), day!))}
+                      className={`min-h-[96px] rounded-3xl border p-3 text-left transition ${
+                        day ? 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-sm cursor-pointer' : 'bg-slate-50 border-transparent'
+                      } ${isToday ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-slate-50' : ''}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-sm font-semibold ${day ? 'text-slate-900' : 'text-slate-300'}`}>{day ?? ''}</span>
+                        {eventForDay && (
+                          <span className="h-2 w-2 rounded-full bg-blue-600" />
+                        )}
+                      </div>
+                      {canOpen && (
+                        <p className="mt-1 text-[11px] text-blue-500">Voir {dayEvents.length} réunion{dayEvents.length > 1 ? 's' : ''}</p>
+                      )}
+                      {eventForDay && (
+                        <div className="mt-3 rounded-2xl bg-blue-50 px-2 py-2 text-[11px] text-blue-700">
+                          <p className="font-semibold truncate">{eventForDay.title}</p>
+                          <p>{eventForDay.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
+                          {dayEvents.length > 1 && (
+                            <p className="mt-1 text-[10px] text-blue-600">+{dayEvents.length - 1} autre événement</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }),
+              )}
+            </div>
+          </div>
+        </section>
+
+        <aside className="space-y-6">
+          <div className="rounded-[32px] bg-white p-6 shadow-sm border border-slate-200">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-500 uppercase tracking-[0.16em]">Aujourd'hui</p>
+                <h2 className="mt-2 text-xl font-semibold text-slate-900">Agenda du jour</h2>
+              </div>
+              <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                {isLoading ? 'Chargement...' : `${todayEvents.length} événement${todayEvents.length > 1 ? 's' : ''}`}
+              </span>
+            </div>
+
+            <div className="mt-6 space-y-4">
+              {isLoading && (
+                <p className="text-sm text-slate-500">Chargement des événements...</p>
+              )}
+              {!isLoading && todayEvents.length === 0 && (
+                <p className="text-sm text-slate-500">Aucun événement prévu aujourd'hui.</p>
+              )}
+              {!isLoading && todayEvents.map((event) => (
+                <div key={event.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-slate-900 truncate">{event.title}</p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {event.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm">
+                      <Users className="w-3 h-3" />
+                      Réunion
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <Link href="/dashboard/meetings" className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+              Voir toutes les réunions <ExternalLink className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="rounded-[32px] bg-gradient-to-br from-slate-950 to-slate-900 p-6 text-white shadow-sm">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm uppercase tracking-[0.2em] text-slate-300">Intégration agenda</p>
+                <h2 className="mt-3 text-2xl font-semibold">Google Calendar</h2>
+              </div>
+              <CalendarDays className="h-10 w-10 rounded-2xl bg-white/10 p-2 text-blue-200" />
+            </div>
+            <p className="mt-4 text-sm leading-6 text-slate-300">
+              Synchronisez votre calendrier pour afficher vos réunions automatiquement et éviter les doublons.
+            </p>
+            <button className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-200">
+              Connecter Google Calendar
+            </button>
+            <p className="mt-4 text-xs text-slate-400">
+              Fonctionnalité disponible prochainement. Cette zone est réservée pour l'intégration de Google Calendar.
+            </p>
+          </div>
+        </aside>
+      </div>
+      <CreateMeetingModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSuccess={handleMeetingCreated} />
+    </div>
+  );
+}

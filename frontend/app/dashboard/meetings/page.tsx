@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import CreateMeetingModal from '@/components/CreateMeetingModal';
 import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X } from 'lucide-react';
 
@@ -12,6 +12,7 @@ interface Meeting {
   title: string;
   status: string;
   createdAt: string;
+  startTime?: number | string;
   team?: { name: string } | null;
   recording?: {
     id: string;
@@ -23,6 +24,8 @@ interface Meeting {
 export default function MeetingsLibraryPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const dateQuery = searchParams.get('date');
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [activeTab, setActiveTab] = useState('Toutes');
   const [isLoading, setIsLoading] = useState(true);
@@ -39,6 +42,14 @@ export default function MeetingsLibraryPage() {
   const [dateFilter, setDateFilter] = useState('all');
   const [durationFilter, setDurationFilter] = useState('all');
   const [participantsFilter, setParticipantsFilter] = useState('all');
+
+  const parsedDateQuery = useMemo(() => {
+    if (!dateQuery) return null;
+    const parsed = new Date(dateQuery);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }, [dateQuery]);
+
+  const dateQueryLabel = useMemo(() => parsedDateQuery ? parsedDateQuery.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '', [parsedDateQuery]);
 
   // Chargement des données
   useEffect(() => {
@@ -95,7 +106,10 @@ export default function MeetingsLibraryPage() {
 
     // Advanced filters
     let advancedMatch = true;
-    if (isAdvancedFiltersOpen) {
+    if (parsedDateQuery) {
+      const meetingDate = new Date(m.startTime ?? m.createdAt);
+      advancedMatch = advancedMatch && meetingDate.toDateString() === parsedDateQuery.toDateString();
+    } else if (isAdvancedFiltersOpen) {
       // Date filter
       if (dateFilter !== 'all') {
         const meetingDate = new Date(m.createdAt);
@@ -148,6 +162,9 @@ export default function MeetingsLibraryPage() {
         <div>
           <h1 className="text-3xl font-bold text-gray-800">Bibliothèque de réunions</h1>
           <p className="text-gray-500 mt-1">Retrouvez l'historique de vos réunions passées et à venir.</p>
+          {parsedDateQuery && (
+            <p className="text-sm text-blue-700 mt-2">Réunions du {dateQueryLabel}</p>
+          )}
         </div>
         <button 
             onClick={() => setIsModalOpen(true)}

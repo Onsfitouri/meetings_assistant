@@ -14,6 +14,7 @@ import { TeamsModule } from './teams/teams.module';
 import { SettingsModule } from './settings/settings.module';
 import { ClientsModule } from './clients/clients.module';
 import { AssistantModule } from './assistant/assistant.module';
+import { NotesModule } from './notes/notes.module';
 import { MailerModule } from './mailer/mailer.module';
 
 @Module({
@@ -50,6 +51,7 @@ import { MailerModule } from './mailer/mailer.module';
 
     WebhookModule,
     MeetingsModule,
+    NotesModule,
     RecordingsModule,
     AuthModule,
     UsersModule,
