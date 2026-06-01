@@ -6,7 +6,7 @@ import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
-  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle
+  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -49,7 +49,7 @@ export default function MeetingPage() {
   const { user } = useAuth();
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'chat' | 'synthese' | 'actions' | 'assistant'>('synthese');
+  const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'chat' | 'synthese' | 'actions' | 'assistant' | 'notes'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [transcriptionSearch, setTranscriptionSearch] = useState('');
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
@@ -58,6 +58,12 @@ export default function MeetingPage() {
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const [meetingNotes, setMeetingNotes] = useState<{ id: string; content: string; createdAt: string; updatedAt: string; user: { id: string; name: string } }[]>([]);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteContent, setEditingNoteContent] = useState('');
+  const [isLoadingNotes, setIsLoadingNotes] = useState(false);
   const [chatMessages, setChatMessages] = useState<any[]>([]); // Nouvel état pour le chat
   const chatMessagesRef = useRef<any[]>([]);
   const toast = useToast();
@@ -130,6 +136,68 @@ export default function MeetingPage() {
     }
   };
 
+  const fetchMeetingNotes = async () => {
+    if (!id) return;
+    setIsLoadingNotes(true);
+
+    try {
+      const res = await api.get(`/meetings/${id}/notes`);
+      setMeetingNotes(res.data);
+    } catch (err) {
+      console.error('Erreur récupération des notes', err);
+    } finally {
+      setIsLoadingNotes(false);
+    }
+  };
+
+  const handleCreateNote = async () => {
+    if (!noteDraft.trim()) return;
+    setIsSavingNote(true);
+
+    try {
+      const res = await api.post(`/meetings/${id}/notes`, { content: noteDraft });
+      setMeetingNotes((prev) => [res.data, ...prev]);
+      setNoteDraft('');
+      toast.success('Note ajoutée', 'Votre note a bien été enregistrée.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Erreur', 'Impossible d’enregistrer la note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleSaveNote = async (noteId: string) => {
+    if (!editingNoteContent.trim()) return;
+    setIsSavingNote(true);
+
+    try {
+      const res = await api.patch(`/notes/${noteId}`, { content: editingNoteContent });
+      setMeetingNotes((prev) => prev.map((note) => note.id === noteId ? res.data : note));
+      setEditingNoteId(null);
+      setEditingNoteContent('');
+      toast.success('Note mise à jour', 'Modifications enregistrées.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Erreur', 'Impossible de mettre à jour la note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    if (!window.confirm('Supprimer cette note ?')) return;
+
+    try {
+      await api.delete(`/notes/${noteId}`);
+      setMeetingNotes((prev) => prev.filter((note) => note.id !== noteId));
+      toast.success('Note supprimée', 'La note a été supprimée.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Erreur', 'Impossible de supprimer la note.');
+    }
+  };
+
   useEffect(() => {
     const fetchMeeting = () => {
       if (user && id) {
@@ -153,6 +221,10 @@ export default function MeetingPage() {
     }, 5000);
     return () => clearInterval(interval);
   }, [id, user, meeting?.status]);
+
+  useEffect(() => {
+    fetchMeetingNotes();
+  }, [id, user]);
 
   useEffect(() => {
     const fetchStreamUrl = async () => {
@@ -339,7 +411,7 @@ export default function MeetingPage() {
         </div>
         )}
 
-        {(meeting.recording || meeting.chatHistory) && (
+        {(meeting.recording || meeting.chatHistory || isActive) && (
           <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
             
             <div className="flex border-b border-gray-200 bg-gray-50">
@@ -347,6 +419,7 @@ export default function MeetingPage() {
               <button onClick={() => setActiveTab('actions')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'actions' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ListChecks className="w-4 h-4"/> Actions</button>
               <button onClick={() => setActiveTab('transcription')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'transcription' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><FileText className="w-4 h-4"/> Transcription</button>
               <button onClick={() => setActiveTab('chat')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'chat' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageCircle className="w-4 h-4"/> Chat Écrit</button>
+              <button onClick={() => setActiveTab('notes')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'notes' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><StickyNote className="w-4 h-4"/> Notes</button>
               <button onClick={() => setActiveTab('statics')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Users className="w-4 h-4"/> Statistiques</button>
               <button onClick={() => setActiveTab('assistant')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'assistant' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageSquare className="w-4 h-4"/> Assistant IA</button>
             </div>
@@ -595,6 +668,103 @@ export default function MeetingPage() {
                           return <p className="text-center text-red-400 py-10">Erreur lors de la lecture du chat.</p>;
                         }
                       })()}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'notes' && (
+                <div className="space-y-6 max-w-5xl mx-auto">
+                  <div className="rounded-3xl border border-gray-200 bg-white p-6 shadow-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
+                      <div>
+                        <h2 className="text-xl font-semibold text-gray-900">Prendre une note</h2>
+                        <p className="text-sm text-gray-500 mt-1">Votre note sera enregistrée directement pour cette réunion.</p>
+                      </div>
+                      <div className="text-sm text-gray-500">{meetingNotes.length} note{meetingNotes.length !== 1 ? 's' : ''} enregistrée{meetingNotes.length !== 1 ? 's' : ''}</div>
+                    </div>
+
+                    <textarea
+                      value={noteDraft}
+                      onChange={(e) => setNoteDraft(e.target.value)}
+                      placeholder="Tapez vos idées, décisions ou points d'action..."
+                      className="w-full min-h-[140px] rounded-3xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    />
+                    <div className="mt-4 flex flex-wrap gap-3 justify-end">
+                      <button
+                        onClick={() => setNoteDraft('')}
+                        className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
+                      >Annuler</button>
+                      <button
+                        onClick={handleCreateNote}
+                        disabled={isSavingNote || !noteDraft.trim()}
+                        className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Enregistrer la note
+                      </button>
+                    </div>
+                  </div>
+
+                  {isLoadingNotes ? (
+                    <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">Chargement des notes...</div>
+                  ) : meetingNotes.length === 0 ? (
+                    <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">Aucune note pour l'instant. Commencez à écrire pour les retrouver ici.</div>
+                  ) : (
+                    <div className="space-y-4">
+                      {meetingNotes.map((note) => (
+                        <div key={note.id} className="rounded-3xl border border-gray-200 bg-gray-50 p-5 shadow-sm">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div>
+                              <p className="text-sm font-semibold text-gray-900">{note.user.name}</p>
+                              <p className="text-xs text-gray-500">Mis à jour le {new Date(note.updatedAt).toLocaleDateString('fr-FR')}</p>
+                            </div>
+                            {note.user.id === user?.id && (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => {
+                                    setEditingNoteId(note.id);
+                                    setEditingNoteContent(note.content);
+                                  }}
+                                  className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" /> Modifier
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteNote(note.id)}
+                                  className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {editingNoteId === note.id ? (
+                            <div className="mt-4 space-y-3">
+                              <textarea
+                                value={editingNoteContent}
+                                onChange={(e) => setEditingNoteContent(e.target.value)}
+                                className="w-full min-h-[120px] rounded-3xl border border-gray-200 bg-white p-4 text-sm text-gray-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                              />
+                              <div className="flex flex-wrap gap-3 justify-end">
+                                <button
+                                  onClick={() => setEditingNoteId(null)}
+                                  className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
+                                >Annuler</button>
+                                <button
+                                  onClick={() => handleSaveNote(note.id)}
+                                  disabled={isSavingNote || !editingNoteContent.trim()}
+                                  className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  Enregistrer
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="mt-4 whitespace-pre-line text-gray-800 leading-7">{note.content}</p>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
