@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import CreateMeetingModal from '@/components/CreateMeetingModal';
 import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X } from 'lucide-react';
 
@@ -24,9 +24,8 @@ interface Meeting {
 export default function MeetingsLibraryPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const dateQuery = searchParams.get('date');
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [dateQuery, setDateQuery] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('Toutes');
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,6 +47,12 @@ export default function MeetingsLibraryPage() {
     const parsed = new Date(dateQuery);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }, [dateQuery]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    setDateQuery(params.get('date'));
+  }, []);
 
   const dateQueryLabel = useMemo(() => parsedDateQuery ? parsedDateQuery.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '', [parsedDateQuery]);
 
