@@ -1,9 +1,9 @@
-import { Controller, Post, Body, Get, UseGuards, Req, Res} from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, Res, Query } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { UserRole } from '../users/role.enum';
 import { AuthGuard } from '@nestjs/passport';
-import { Request ,Response } from 'express';
+import { Request, Response } from 'express';
 
 interface RequestWithUser extends Request {
   user: any;
@@ -45,7 +45,26 @@ export class AuthController {
   async googleAuthRedirect(@Req() req: RequestWithUser, @Res() res: Response) {
     const { access_token } = req.user;
     return res.redirect(`http://localhost:3001/auth/callback?token=${access_token}`);
+  }
 
+  @Get('microsoft-calendar')
+  async microsoftAuth(@Query('userId') userId: string, @Res() res: Response) {
+    const clientId = process.env.MICROSOFT_CLIENT_ID || '';
+    const redirectUri = encodeURIComponent(process.env.MICROSOFT_CALLBACK_URL || 'http://localhost:3000/auth/microsoft-calendar/callback');
+    const scope = encodeURIComponent('offline_access user.read calendars.read OnlineMeetings.Read');
+    const authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=${clientId}&response_type=code&redirect_uri=${redirectUri}&response_mode=query&scope=${scope}&state=${userId}`;
+    return res.redirect(authUrl);
+  }
+
+  @Get('microsoft-calendar/callback')
+  async microsoftAuthCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
+    try {
+      await this.authService.saveOutlookTokens(state, code);
+      return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3001'}/dashboard/calendar?microsoftConnected=true`);
+    } catch (e) {
+      console.error('Erreur lors du callback Microsoft Calendar:', e);
+      return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3001'}/dashboard/calendar?microsoftConnected=false&error=auth_failed`);
+    }
   }
   @Post('change-password')
   @UseGuards(JwtAuthGuard)

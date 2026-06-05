@@ -86,4 +86,36 @@ async validateOAuthLogin(profile: any): Promise<any> {
     await this.usersService.update(userId, { password: hashed });
     return { message: 'Password changed successfully' };
   }
+
+  async saveOutlookTokens(userId: string, code: string): Promise<void> {
+    try {
+      const redirectUri = process.env.MICROSOFT_CALLBACK_URL || 'http://localhost:3000/auth/microsoft-calendar/callback';
+      const response = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: process.env.MICROSOFT_CLIENT_ID || '',
+          client_secret: process.env.MICROSOFT_CLIENT_SECRET || '',
+          code,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        }),
+      });
+
+      const data: any = await response.json();
+      if (data.access_token) {
+        await this.usersService.update(userId, {
+          outlookAccessToken: data.access_token,
+          outlookRefreshToken: data.refresh_token,
+          outlookExpiresAt: new Date(Date.now() + data.expires_in * 1000),
+        });
+      } else {
+        console.error('Failed to exchange Outlook auth code:', data);
+        throw new Error('Exchange failed');
+      }
+    } catch (e) {
+      console.error('Error during Outlook token exchange:', e);
+      throw e;
+    }
+  }
 }

@@ -86,6 +86,33 @@ Réponds UNIQUEMENT avec le JSON, sans texte supplémentaire.
 # TRAITEMENT
 # ========================
 
+def invoke_llm_with_retry(chain, input_data, max_retries=5):
+    """Appelle le LLM avec retry et backoff exponentiel pour gérer les rate limits."""
+    retry_delay = 2  # Commence à 2 secondes
+    
+    for attempt in range(max_retries):
+        try:
+            response = chain.invoke(input_data)
+            return response
+        except Exception as e:
+            error_str = str(e)
+            # Vérifier si c'est un rate limit (429) ou une erreur temporaire
+            is_rate_limit = "429" in error_str or "rate_limit" in error_str.lower() or "too many requests" in error_str.lower()
+            
+            if attempt < max_retries - 1:
+                if is_rate_limit:
+                    # Pour les rate limits, utiliser un backoff plus agressif
+                    wait_time = retry_delay * (3 ** attempt) + (attempt * 1)  # 2s, 6s, 18s, 54s, 162s
+                    print(f"Rate limit detected (attempt {attempt + 1}/{max_retries}). Waiting {wait_time}s before retry...")
+                else:
+                    # Pour les autres erreurs, backoff moins agressif
+                    wait_time = retry_delay * (2 ** attempt)  # 2s, 4s, 8s, 16s, 32s
+                    print(f"LLM error (attempt {attempt + 1}/{max_retries}): {error_str}. Retrying in {wait_time}s...")
+                time.sleep(wait_time)
+            else:
+                print(f"All {max_retries} attempts failed. Final error: {error_str}")
+                raise
+
 def process_summary(job_data: dict):
     recording_id = job_data.get('recordingId')
     transcription = job_data.get('transcription')
@@ -102,10 +129,10 @@ def process_summary(job_data: dict):
 
     print(f"Processing summary for recording: {recording_id}")
 
-    # Appel LLM
+    # Appel LLM avec retry
     try:
         chain = summary_prompt | llm
-        response = chain.invoke({'transcription': transcription, 'chat': chat_text})
+        response = invoke_llm_with_retry(chain, {'transcription': transcription, 'chat': chat_text}, max_retries=5)
         result = json.loads(clean_json_response(response.content))
 
         print(f"Summary generated for recording: {recording_id}")
@@ -136,10 +163,10 @@ def process_semantic(job_data: dict):
             
     print(f"Processing semantic analysis for recording: {recording_id}")
 
-    # Appel LLM
+    # Appel LLM avec retry
     try:
         chain = semantic_prompt | llm
-        response = chain.invoke({'transcription': transcription, 'chat': chat_text})
+        response = invoke_llm_with_retry(chain, {'transcription': transcription, 'chat': chat_text}, max_retries=5)
         result = json.loads(clean_json_response(response.content.strip()))
 
         print(f"Semantic analysis done for recording: {recording_id}")
@@ -186,6 +213,9 @@ def main():
                         process_summary(job_data)
                     elif 'semantic' in queue_name:
                         process_semantic(job_data)
+                    
+                    # Petit délai pour étaler les requêtes et éviter les rate limits
+                    time.sleep(1)
 
         except KeyboardInterrupt:
             print("LLM Worker stopped")

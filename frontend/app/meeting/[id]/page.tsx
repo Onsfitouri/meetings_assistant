@@ -6,7 +6,8 @@ import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
-  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2
+  FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2,
+  Upload, Video, ExternalLink
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -22,7 +23,13 @@ interface Meeting {
   title: string;
   status: string;
   jitsiRoomName: string;
+  jitsiRoomUrl: string;
   createdAt: string;
+  startTime?: string;
+  description?: string;
+  platform?: string;
+  participants?: any[];
+  organizer?: any;
   chatHistory?: string | any[];
   recording?: {
     id: string;
@@ -67,6 +74,68 @@ export default function MeetingPage() {
   const [chatMessages, setChatMessages] = useState<any[]>([]); // Nouvel état pour le chat
   const chatMessagesRef = useRef<any[]>([]);
   const toast = useToast();
+
+  // États pour la planification et l'upload
+  const [isJitsiActive, setIsJitsiActive] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+
+  // État pour la récupération de transcription Teams
+  const [isFetchingTranscript, setIsFetchingTranscript] = useState(false);
+
+  const handleStartJitsi = async () => {
+    if (!meeting) return;
+    try {
+      const res = await api.patch(`/meetings/${meeting.id}`, { status: 'in_progress' });
+      setMeeting(res.data);
+      setIsJitsiActive(true);
+    } catch (e) {
+      console.error("Erreur lancement Jitsi", e);
+      toast.error("Erreur", "Impossible de démarrer la réunion Jitsi.");
+    }
+  };
+
+  const handleUploadRecording = async () => {
+    if (!meeting || !uploadFile) return;
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', uploadFile);
+    try {
+      const res = await api.post(`/meetings/${meeting.id}/upload`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      setMeeting(res.data);
+      toast.success("Succès", "L'enregistrement a bien été importé. L'analyse IA a démarré.");
+      setUploadFile(null);
+    } catch (e) {
+      console.error(e);
+      toast.error("Échec de l'import", "Impossible d'importer l'enregistrement.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Récupère automatiquement la transcription Teams via Microsoft Graph
+  const handleFetchTeamsTranscript = async () => {
+    if (!meeting) return;
+    setIsFetchingTranscript(true);
+    try {
+      const res = await api.post(`/meetings/${meeting.id}/fetch-teams-transcript`);
+      if (res.data.success) {
+        toast.success('Transcription récupérée !', res.data.message);
+        // Rafraîchir la page de réunion pour afficher la transcription
+        setTimeout(() => window.location.reload(), 2000);
+      } else {
+        toast.error('Impossible de récupérer la transcription', res.data.message);
+      }
+    } catch (err: any) {
+      console.error(err);
+      toast.error('Erreur', err.response?.data?.message || 'Une erreur est survenue.');
+    } finally {
+      setIsFetchingTranscript(false);
+    }
+  };
 
   const handleRegenerate = async () => {
     if (!meeting?.recording?.id) return;
@@ -341,7 +410,107 @@ export default function MeetingPage() {
 
       <main className="max-w-7xl mx-auto px-6 py-6">
         
-        {isActive && !meeting.recording && (
+        {/* Landing Page pour réunion planifiée (status === 'scheduled') */}
+        {meeting.status === 'scheduled' && !meeting.recording && (
+          <div className="max-w-3xl mx-auto bg-white rounded-[32px] p-8 shadow-sm border border-slate-200 mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b pb-6 gap-4">
+              <div>
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                  meeting.platform === 'jitsi' ? 'bg-purple-100 text-purple-800' : 'bg-indigo-100 text-indigo-800'
+                }`}>
+                  <Video className="w-3.5 h-3.5" />
+                  {meeting.platform === 'jitsi' ? 'Visioconférence Jitsi (Interne)' : 'Microsoft Teams / Outlook'}
+                </span>
+                <h2 className="text-2xl font-bold text-slate-900 mt-3">{meeting.title}</h2>
+                <p className="text-sm text-slate-500 mt-1">Organisée par <strong>{meeting.organizer?.name || 'Un membre de votre équipe'}</strong></p>
+              </div>
+              <div className="sm:text-right">
+                <span className="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                  Réunion planifiée
+                </span>
+              </div>
+            </div>
+            
+            <div className="py-6 space-y-4">
+              {meeting.description && (
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Description</h4>
+                  <p className="mt-1 text-sm text-slate-700 whitespace-pre-line">{meeting.description}</p>
+                </div>
+              )}
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Date et heure</h4>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {new Date(meeting.startTime || meeting.createdAt).toLocaleString('fr-FR', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </p>
+                </div>
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Participants</h4>
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {meeting.participants?.length || 0} invité(s)
+                  </p>
+                </div>
+              </div>
+
+              {meeting.participants && meeting.participants.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Liste des invités</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {meeting.participants.map((p: any) => (
+                      <span key={p.id} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-3 py-1 rounded-full text-xs font-medium">
+                        {p.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            <div className="border-t pt-6 flex flex-col sm:flex-row items-center justify-end gap-3">
+              {meeting.platform === 'jitsi' ? (
+                <button 
+                  onClick={handleStartJitsi}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-full shadow-sm transition"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Démarrer la réunion Jitsi
+                </button>
+              ) : (
+                <>
+                  {meeting.jitsiRoomUrl && (
+                    <a 
+                      href={meeting.jitsiRoomUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-full shadow-sm transition"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      Rejoindre sur Microsoft Teams
+                    </a>
+                  )}
+                  <button 
+                    onClick={handleStartJitsi}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold px-6 py-3 rounded-full transition"
+                  >
+                    Démarrer un appel Jitsi interne (secours)
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Iframe Jitsi pour réunion en cours */}
+        {((meeting.status === 'in_progress' || isJitsiActive) && meeting.platform === 'jitsi') && !meeting.recording && (
           <div className="mb-8 bg-gray-900 rounded-xl overflow-hidden shadow-lg h-[70vh] relative w-full">
              <JitsiMeeting
                 domain="meet.local:8443"
@@ -390,6 +559,115 @@ export default function MeetingPage() {
                   }
                 }}
              />
+          </div>
+        )}
+
+        {/* Écran d'attente pour réunion Teams en cours */}
+        {(meeting.status === 'in_progress' && meeting.platform === 'teams') && !meeting.recording && (
+          <div className="mb-8 bg-white rounded-3xl p-8 shadow-sm border border-slate-200 max-w-3xl mx-auto">
+            <div className="flex items-center gap-4 mb-6">
+              <div className="p-3 bg-indigo-50 rounded-2xl">
+                <Video className="w-8 h-8 text-indigo-600" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Réunion Microsoft Teams</h2>
+                <p className="text-sm text-slate-500 mt-0.5">Récupérez la transcription automatiquement via Microsoft Graph</p>
+              </div>
+            </div>
+
+            {meeting.jitsiRoomUrl && (
+              <a
+                href={meeting.jitsiRoomUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mb-6 w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-2xl text-sm shadow-sm transition"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Rejoindre l'appel Teams maintenant
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* Zone Teams : Récupération automatique OU upload manuel */}
+        {!meeting.recording && (meeting.platform === 'teams' || (meeting.platform === 'jitsi' && (meeting.status === 'in_progress' || isJitsiActive))) && (
+          <div className="max-w-3xl mx-auto mb-8 space-y-4">
+
+            {/* Option 1 : Récupération automatique via Graph (Teams uniquement) */}
+            {meeting.platform === 'teams' && (
+              <div className="bg-gradient-to-br from-indigo-50 to-blue-50 border border-indigo-200 rounded-[28px] p-6">
+                <div className="flex items-start gap-4">
+                  <div className="p-2.5 bg-indigo-100 rounded-xl flex-shrink-0">
+                    <Sparkles className="w-5 h-5 text-indigo-600" />
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="font-bold text-slate-900 mb-1">Récupération automatique (recommandée)</h3>
+                    <p className="text-sm text-slate-600 mb-4">
+                      Si la transcription automatique est activée dans Teams, notre application peut la récupérer
+                      directement via <strong>Microsoft Graph</strong> sans que vous ayez besoin d'exporter de fichier.
+                      La réunion doit être terminée et enregistrée sur Teams.
+                    </p>
+                    <button
+                      id="btn-fetch-teams-transcript"
+                      onClick={handleFetchTeamsTranscript}
+                      disabled={isFetchingTranscript}
+                      className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold px-5 py-2.5 rounded-full text-sm shadow-sm transition"
+                    >
+                      {isFetchingTranscript
+                        ? <><Loader2 className="w-4 h-4 animate-spin" /> Récupération en cours...</>
+                        : <><Download className="w-4 h-4" /> Récupérer la transcription Teams</>}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Option 2 : Upload manuel */}
+            <div className="bg-white rounded-[28px] p-6 shadow-sm border border-slate-200">
+              <div className="flex items-start gap-4">
+                <div className="p-2.5 bg-slate-100 rounded-xl flex-shrink-0">
+                  <Upload className="w-5 h-5 text-slate-600" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-bold text-slate-900 mb-1">
+                    {meeting.platform === 'teams' ? 'Upload manuel (alternatif)' : 'Importer l\'enregistrement'}
+                  </h3>
+                  <p className="text-sm text-slate-500 mb-4">
+                    {meeting.platform === 'teams'
+                      ? "Si la transcription automatique n'est pas disponible, exportez l'enregistrement depuis Teams et importez-le ici."
+                      : "Importez le fichier d'enregistrement pour obtenir la transcription et les résumés automatiques."}
+                  </p>
+                  <div
+                    onClick={() => uploadInputRef.current?.click()}
+                    className="border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-2xl p-5 text-center cursor-pointer transition bg-slate-50"
+                  >
+                    <Upload className="w-7 h-7 mx-auto text-slate-400 mb-1.5" />
+                    <p className="text-sm text-slate-600 font-medium">
+                      {uploadFile ? uploadFile.name : 'Cliquez pour sélectionner un fichier (MP3, MP4, WAV, M4A)'}
+                    </p>
+                    <input
+                      ref={uploadInputRef}
+                      type="file"
+                      accept=".mp3,.mp4,.wav,.m4a"
+                      className="hidden"
+                      onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                    />
+                  </div>
+                  {uploadFile && (
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        onClick={handleUploadRecording}
+                        disabled={isUploading}
+                        className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold px-5 py-2.5 rounded-full transition disabled:opacity-50 text-sm shadow-sm"
+                      >
+                        {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        {isUploading ? 'Importation et analyse...' : "Lancer l'analyse IA"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

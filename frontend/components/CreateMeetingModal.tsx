@@ -9,7 +9,7 @@ import { useToast, ToastContainer } from '@/components/ui/Toast';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (meetingId: string) => void;
+  onSuccess: (meeting: any) => void;
 }
 
 export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props) {
@@ -23,6 +23,12 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
   const [file, setFile] = useState<File | null>(null);
   const [participants, setParticipants] = useState<any[]>([]);
   const [selectedParticipants, setSelectedParticipants] = useState<string[]>([]);
+  
+  // Scheduling states
+  const [isScheduled, setIsScheduled] = useState(false);
+  const [startTime, setStartTime] = useState('');
+  const [duration, setDuration] = useState(60);
+  const [description, setDescription] = useState('');
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
@@ -48,14 +54,30 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
       toast.warning('Titre requis', 'Veuillez saisir un titre avant de démarrer la réunion.');
       return;
     }
+    if (isScheduled && !startTime) {
+      toast.warning('Date requise', 'Veuillez sélectionner une date et une heure pour la réunion.');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const res = await api.post('/meetings', { 
+      const payload: any = { 
         title, 
         platform: 'jitsi',
-        participantIds: selectedParticipants 
-      });
-      onSuccess(res.data.id);
+        participantIds: selectedParticipants,
+        description
+      };
+
+      if (isScheduled && startTime) {
+        payload.startTime = new Date(startTime).toISOString();
+        payload.endTime = new Date(new Date(startTime).getTime() + duration * 60 * 1000).toISOString();
+        payload.status = 'scheduled';
+      } else {
+        payload.status = 'in_progress';
+      }
+
+      const res = await api.post('/meetings', payload);
+      onSuccess(res.data);
     } catch (e) {
       console.error(e);
       toast.error('Échec de création', 'Impossible de créer la réunion Jitsi. Vérifiez que le serveur est accessible.');
@@ -75,9 +97,10 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
         const res = await api.post('/meetings', { 
             title: `Réunion externe: ${roomName}`, 
             jitsiRoomName: roomName,
-            platform: 'jitsi' 
+            platform: 'jitsi',
+            status: 'in_progress'
         });
-        onSuccess(res.data.id);
+        onSuccess(res.data);
     } catch (e) {
         toast.error('Lien invalide', 'Le format du lien est invalide ou non supporté. Exemple : https://meet.local:8443/ma-salle');
     } finally { setIsLoading(false); }
@@ -101,7 +124,7 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
         const res = await api.post('/meetings/upload', formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
         });
-        onSuccess(res.data.id);
+        onSuccess(res.data);
     } catch (e) {
         console.error(e);
         toast.error('Échec de l\'import', 'Une erreur est survenue lors de l\'importation du fichier. Vérifiez le format (MP3, MP4, WAV) et réessayez.');
@@ -141,7 +164,7 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
             {/* TAB: Jitsi */}
             {activeTab === 'jitsi' && (
                 <div className="space-y-4">
-                    <p className="text-sm text-gray-500">Créez une réunion instantanée sur votre serveur Jitsi local.</p>
+                    <p className="text-sm text-gray-500">Créez une réunion instantanée ou planifiez-la pour plus tard.</p>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Titre de la réunion</label>
                         <input 
@@ -152,10 +175,62 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
                             className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                     </div>
+
+                    <div className="flex items-center gap-2 py-1">
+                        <input 
+                            type="checkbox" 
+                            id="isScheduled" 
+                            checked={isScheduled} 
+                            onChange={(e) => setIsScheduled(e.target.checked)}
+                            className="w-4 h-4 text-blue-600 rounded border-gray-300"
+                        />
+                        <label htmlFor="isScheduled" className="text-sm font-medium text-gray-700 cursor-pointer">Planifier pour une date future</label>
+                    </div>
+
+                    {isScheduled && (
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Date et heure de début</label>
+                                <input 
+                                    type="datetime-local" 
+                                    value={startTime}
+                                    onChange={(e) => setStartTime(e.target.value)}
+                                    className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Durée</label>
+                                <select 
+                                    value={duration} 
+                                    onChange={(e) => setDuration(Number(e.target.value))}
+                                    className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white"
+                                >
+                                    <option value={15}>15 minutes</option>
+                                    <option value={30}>30 minutes</option>
+                                    <option value={45}>45 minutes</option>
+                                    <option value={60}>1 heure</option>
+                                    <option value={90}>1h 30m</option>
+                                    <option value={120}>2 heures</option>
+                                </select>
+                            </div>
+                        </div>
+                    )}
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Description (optionnelle)</label>
+                        <textarea 
+                            value={description} 
+                            onChange={(e) => setDescription(e.target.value)} 
+                            placeholder="Sujet de la réunion, ordre du jour, etc."
+                            rows={3}
+                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none text-sm resize-none"
+                        />
+                    </div>
+
                     {/* Participant Selection */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">Inviter des participants</label>
-                        <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-2 bg-gray-50">
+                        <div className="max-h-36 overflow-y-auto border rounded-lg p-2 space-y-2 bg-gray-50">
                             {participants.length > 0 ? (
                                 participants.map(p => (
                                     <label key={p.id} className="flex items-center gap-3 p-2 hover:bg-white rounded border border-transparent hover:border-gray-200 cursor-pointer transition">
@@ -177,7 +252,7 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
                         </div>
                     </div>
                     <button onClick={handleCreateJitsi} disabled={isLoading} className="w-full py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2">
-                        {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : 'Démarrer la réunion'}
+                        {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : isScheduled ? 'Planifier la réunion' : 'Démarrer la réunion'}
                     </button>
                 </div>
             )}

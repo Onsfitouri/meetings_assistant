@@ -35,7 +35,23 @@ export class MailerService {
           
           <div style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
              <p style="margin: 0; font-size: 14px; color: #1e293b;">
-                <strong>Date :</strong> ${new Date().toLocaleDateString('fr-FR')} (À venir)<br>
+                <strong>Date :</strong> ${
+                  meeting.startTime 
+                    ? new Date(meeting.startTime).toLocaleString('fr-FR', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      }) 
+                    : new Date(meeting.createdAt).toLocaleString('fr-FR', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })
+                }<br>
                 <strong>Plateforme :</strong> ${meeting.platform.toUpperCase()}
              </p>
           </div>

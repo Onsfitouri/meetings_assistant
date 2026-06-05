@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException, Delete ,Patch} from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException, NotFoundException, Delete ,Patch} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MeetingsService } from './meetings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -38,6 +38,11 @@ export class MeetingsController {
   findAll(@Req() req: RequestWithUser) {
     // On passe l'utilisateur connecté au service pour filtrer les données
     return this.meetingsService.findAll(req.user);
+  }
+
+  @Get('dashboard/stats')
+  async getDashboardStats(@Req() req: RequestWithUser) {
+    return this.meetingsService.getDashboardStats(req.user);
   }
 
   @Get(':id')
@@ -100,6 +105,51 @@ export class MeetingsController {
     return meeting;
   }
 
+  @Post(':id/upload')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadRecordingForExistingMeeting(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: RequestWithUser,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Aucun fichier fourni');
+    }
+
+    const meeting = await this.meetingsService.findOne(id, req.user);
+    if (!meeting) {
+      throw new NotFoundException('Réunion non trouvée');
+    }
+
+    await this.meetingsService.updateStatus(id, MeetingStatus.IN_PROGRESS);
+
+    const extension = file.originalname.split('.').pop();
+    const objectName = `${meeting.id}.${extension}`; 
+
+    try {
+      await this.minioClient.putObject(
+        'recordings',
+        objectName,
+        file.buffer,
+        file.size,
+        { 'Content-Type': file.mimetype }
+      );
+    } catch (error) {
+      console.error('MinIO Upload Error', error);
+    }
+
+    const minioUrl = `http://${this.configService.get('MINIO_ENDPOINT')}:${this.configService.get('MINIO_PORT')}/recordings/${objectName}`;
+    
+    await this.recordingsService.createFromWebhook(
+      meeting.id,
+      minioUrl,
+      objectName,
+      meeting.id
+    );
+
+    return this.meetingsService.findOne(id, req.user);
+  }
+
     @Get(':id/stats')
     async getStats(@Param('id') id: string, @Req() req: RequestWithUser) {
       return this.meetingsService.getMeetingStats(id, req.user);
@@ -122,6 +172,26 @@ export class MeetingsController {
     @Patch(':id/chat')
     async saveChat(@Param('id') id: string, @Body('chatHistory') chatHistory: any[], @Req() req: RequestWithUser) {
       return this.meetingsService.saveChatHistory(id, chatHistory, req.user);
+    }
+
+    @Patch(':id')
+    async update(@Param('id') id: string, @Req() req: RequestWithUser, @Body() body: any) {
+      return this.meetingsService.update(id, req.user, body);
+    }
+
+    @Post('sync/outlook')
+    async syncOutlook(@Req() req: RequestWithUser) {
+      await this.meetingsService.syncWithOutlook(req.user);
+      return { success: true };
+    }
+
+    /**
+     * Récupère la transcription d'une réunion Teams depuis Microsoft Graph
+     * et injecte dans le pipeline IA
+     */
+    @Post(':id/fetch-teams-transcript')
+    async fetchTeamsTranscript(@Param('id') id: string, @Req() req: RequestWithUser) {
+      return this.meetingsService.fetchTeamsTranscript(id, req.user);
     }
 
     @Delete(':id')

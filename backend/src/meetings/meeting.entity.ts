@@ -90,4 +90,16 @@ export class Meeting {
   startTime: Date;
   @Column({nullable: true})
   endTime: Date;
+
+  @Column({ nullable: true })
+  outlookEventId: string;
+
+  // ID de la réunion Teams Online (format : MSp...)
+  // Récupéré depuis l'event Graph onlineMeeting.joinUrl ou via l'API
+  @Column({ nullable: true, type: 'text' })
+  teamsOnlineMeetingId: string;
+
+  // Indique si la transcription Teams a déjà été récupérée depuis Graph
+  @Column({ default: false })
+  teamsTranscriptFetched: boolean;
 }

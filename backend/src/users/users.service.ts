@@ -146,4 +146,47 @@ export class UsersService {
 
     await this.userRepository.save(user);
   }
+
+  async getValidOutlookToken(user: User): Promise<string | null> {
+    if (!user.outlookAccessToken) return null;
+
+    const now = new Date();
+    // Si le token expire dans moins de 5 minutes, on le rafraîchit
+    if (user.outlookExpiresAt && new Date(user.outlookExpiresAt).getTime() - now.getTime() < 300000) {
+      if (!user.outlookRefreshToken) return null;
+
+      try {
+        const response = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: process.env.MICROSOFT_CLIENT_ID || '',
+            client_secret: process.env.MICROSOFT_CLIENT_SECRET || '',
+            refresh_token: user.outlookRefreshToken,
+            grant_type: 'refresh_token',
+            scope: 'offline_access user.read calendars.read OnlineMeetings.Read',
+          }),
+        });
+
+        const data: any = await response.json();
+        if (data.access_token) {
+          user.outlookAccessToken = data.access_token;
+          if (data.refresh_token) {
+            user.outlookRefreshToken = data.refresh_token;
+          }
+          user.outlookExpiresAt = new Date(Date.now() + data.expires_in * 1000);
+          await this.userRepository.save(user);
+          return data.access_token;
+        } else {
+          console.error('Erreur rafraîchissement token Microsoft:', data);
+          return null;
+        }
+      } catch (e) {
+        console.error('Erreur technique lors du rafraîchissement du token Outlook:', e);
+        return null;
+      }
+    }
+
+    return user.outlookAccessToken;
+  }
 }

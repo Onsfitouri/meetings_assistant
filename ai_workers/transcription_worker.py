@@ -37,7 +37,7 @@ if not MISTRAL_API_KEY:
 
 mistral_client = Mistral(
     api_key=MISTRAL_API_KEY,
-    timeout_ms=600000 # 600 000 ms = 10 minutes
+    timeout_ms=1800000 # 1 800 000 ms = 30 minutes (pour fichiers volumineux)
 )
 
 import subprocess
@@ -86,7 +86,7 @@ def convert_audio_for_mistral(input_path: str, output_path: str):
         "-vn",
         "-ac", "1",
         "-ar", "16000",
-        "-ab", "128k", # Qualité augmentée pour aider la diarisation
+        "-ab", "64k", # Bitrate réduit pour fichiers volumineux (vocal suffisant en 64k)
         "-f", "mp3",
         "-y", output_path
     ]
@@ -113,28 +113,44 @@ def process_job(job_data):
             print(f"File Processing Error: {e}")
             return
 
-        # 2. Transcription & Diarisation via Mistral API
+        # 2. Transcription & Diarisation via Mistral API (avec retry)
         file_size_mb = os.path.getsize(input_file) / (1024 * 1024)
         print(f"File size: {file_size_mb:.2f} MB")
         print(f"Sending file to Mistral API ({TRANSCRIPTION_MODEL})...")
         
-        try:
-            with open(input_file, "rb") as f:
-                file_content = f.read()
-                start_time = time.time()
-                response = mistral_client.audio.transcriptions.complete(
-                    model=TRANSCRIPTION_MODEL,
-                    file={
-                        "file_name": os.path.basename(object_key),
-                        "content": file_content,
-                    },
-                    diarize=True,
-                    timestamp_granularities=['segment']
-                )
-                end_time = time.time()
-                print(f"Mistral API responded in {end_time - start_time:.2f}s")
-        except Exception as e:
-            print(f"Mistral API Error: {e}")
+        max_retries = 3
+        retry_delay = 5  # secondes
+        response = None
+        
+        for attempt in range(max_retries):
+            try:
+                with open(input_file, "rb") as f:
+                    file_content = f.read()
+                    start_time = time.time()
+                    response = mistral_client.audio.transcriptions.complete(
+                        model=TRANSCRIPTION_MODEL,
+                        file={
+                            "file_name": os.path.basename(object_key),
+                            "content": file_content,
+                        },
+                        diarize=True,
+                        timestamp_granularities=['segment']
+                    )
+                    end_time = time.time()
+                    print(f"Mistral API responded in {end_time - start_time:.2f}s")
+                    break  # Succès, sortir de la boucle
+            except Exception as e:
+                error_msg = str(e)
+                print(f"Mistral API Error (attempt {attempt + 1}/{max_retries}): {error_msg}")
+                if attempt < max_retries - 1:
+                    wait_time = retry_delay * (2 ** attempt)  # Backoff exponentiel: 5s, 10s, 20s
+                    print(f"Retrying in {wait_time} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    print(f"All {max_retries} attempts failed. Aborting.")
+                    return
+        
+        if response is None:
             return
 
         # 3. Parsing et FUSION des résultats

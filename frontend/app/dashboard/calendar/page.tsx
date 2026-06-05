@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, ExternalLink, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, ExternalLink, Users, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import CreateMeetingModal from '@/components/CreateMeetingModal';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 const daysOfWeek = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
 
@@ -54,11 +56,16 @@ interface ApiMeeting {
 
 export default function CalendarPage() {
   const router = useRouter();
+  const { user } = useAuth();
+  const toast = useToast();
   const [events, setEvents] = useState<MeetingEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [dbUser, setDbUser] = useState<any>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
 
-  useEffect(() => {
+  const fetchMeetings = () => {
+    setIsLoading(true);
     api.get<ApiMeeting[]>('/meetings')
       .then((res) => {
         const meetings = res.data || [];
@@ -85,11 +92,45 @@ export default function CalendarPage() {
       })
       .catch(() => setEvents([]))
       .finally(() => setIsLoading(false));
+  };
+
+  const fetchDbUser = () => {
+    api.get('/auth/me')
+      .then((res) => setDbUser(res.data))
+      .catch((err) => console.error('Erreur chargement profil utilisateur', err));
+  };
+
+  useEffect(() => {
+    fetchMeetings();
+    fetchDbUser();
   }, []);
 
-  const handleMeetingCreated = (meetingId: string) => {
+  const handleMeetingCreated = (meeting: any) => {
     setIsModalOpen(false);
-    router.push(`/meeting/${meetingId}`);
+    toast.success('Réunion créée', 'La réunion a été enregistrée avec succès.');
+    fetchMeetings();
+  };
+
+  const handleSyncOutlook = async () => {
+    setIsSyncing(true);
+    try {
+      await api.post('/meetings/sync/outlook');
+      toast.success('Synchronisation terminée', 'Vos événements Teams/Outlook ont été importés avec succès.');
+      fetchMeetings();
+    } catch (e) {
+      console.error(e);
+      toast.error('Erreur de synchro', 'Impossible de récupérer vos événements depuis Microsoft Outlook.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleConnectOutlook = () => {
+    if (user?.id) {
+      window.location.href = `http://localhost:3000/auth/microsoft-calendar?userId=${user.id}`;
+    } else {
+      toast.error('Erreur', 'Utilisateur non connecté.');
+    }
   };
 
   const openDateMeetings = (date: Date) => {
@@ -145,11 +186,12 @@ export default function CalendarPage() {
 
   return (
     <div className="p-8 bg-slate-50 min-h-screen">
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="text-3xl font-semibold text-slate-900">Calendrier</h1>
           <p className="mt-2 text-sm text-slate-500 max-w-2xl">
-            Suivez vos réunions planifiées et synchronisez votre agenda. Une intégration Google Calendar pourra être ajoutée plus tard.
+            Suivez vos réunions planifiées et synchronisez vos événements depuis votre calendrier Microsoft Teams / Outlook.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -276,19 +318,37 @@ export default function CalendarPage() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm uppercase tracking-[0.2em] text-slate-300">Intégration agenda</p>
-                <h2 className="mt-3 text-2xl font-semibold">Google Calendar</h2>
+                <h2 className="mt-3 text-2xl font-semibold text-blue-200">Microsoft Teams</h2>
               </div>
               <CalendarDays className="h-10 w-10 rounded-2xl bg-white/10 p-2 text-blue-200" />
             </div>
             <p className="mt-4 text-sm leading-6 text-slate-300">
-              Synchronisez votre calendrier pour afficher vos réunions automatiquement et éviter les doublons.
+              {dbUser?.outlookAccessToken 
+                ? 'Votre compte Microsoft Teams est connecté. Vos réunions de calendrier Teams/Outlook sont automatiquement synchronisées.'
+                : 'Synchronisez votre calendrier pour afficher vos réunions Teams/Outlook automatiquement et éviter les doublons.'}
             </p>
-            <button className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-200">
-              Connecter Google Calendar
-            </button>
-            <p className="mt-4 text-xs text-slate-400">
-              Fonctionnalité disponible prochainement. Cette zone est réservée pour l'intégration de Google Calendar.
-            </p>
+            {dbUser?.outlookAccessToken ? (
+              <button 
+                onClick={handleSyncOutlook}
+                disabled={isSyncing}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 text-white px-4 py-3 text-sm font-semibold transition hover:bg-blue-700 disabled:opacity-50"
+              >
+                {isSyncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                Synchroniser les réunions
+              </button>
+            ) : (
+              <button 
+                onClick={handleConnectOutlook}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-200"
+              >
+                Connecter Microsoft Teams
+              </button>
+            )}
+            {dbUser?.outlookAccessToken && (
+              <p className="mt-4 text-xs text-emerald-400 font-semibold text-center">
+                Microsoft Teams connecté ✅
+              </p>
+            )}
           </div>
         </aside>
       </div>

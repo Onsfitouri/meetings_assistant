@@ -47,6 +47,15 @@ export class User {
   @Column({ nullable: true })
   avatar: string;
 
+  @Column({ nullable: true })
+  outlookAccessToken: string;
+
+  @Column({ nullable: true, type: 'text' })
+  outlookRefreshToken: string;
+
+  @Column({ nullable: true, type: 'timestamp' })
+  outlookExpiresAt: Date;
+
   @Column({ default: true })
   isActive: boolean;
 

@@ -32,9 +32,9 @@ export default function MeetingsLibraryPage() {
   const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   
-  const handleMeetingCreated = (meetingId: string) => {
+  const handleMeetingCreated = (meeting: any) => {
     setIsModalOpen(false);
-    router.push(`/meeting/${meetingId}`);
+    router.push(`/meeting/${meeting.id}`);
   };
 
   // Filtres avancés

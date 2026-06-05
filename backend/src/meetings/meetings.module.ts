@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { RecordingsModule } from '../recordings/recordings.module';
 import { NotesModule } from '../notes/notes.module';
 import { MailerModule } from '../mailer/mailer.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { MailerModule } from '../mailer/mailer.module';
     RecordingsModule,
     NotesModule,
     MailerModule,
+    UsersModule,
   ],
   controllers: [MeetingsController],
   providers: [MeetingsService],
