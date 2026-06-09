@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bull';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { WebhookModule } from './webhook/webhook.module';
@@ -16,6 +17,8 @@ import { ClientsModule } from './clients/clients.module';
 import { AssistantModule } from './assistant/assistant.module';
 import { NotesModule } from './notes/notes.module';
 import { MailerModule } from './mailer/mailer.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { MinioService } from './minio/minio.service';
 
 @Module({
   imports: [
@@ -23,6 +26,7 @@ import { MailerModule } from './mailer/mailer.module';
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    ScheduleModule.forRoot(),
 
     // PostgreSQL
     TypeOrmModule.forRoot({
@@ -35,7 +39,7 @@ import { MailerModule } from './mailer/mailer.module';
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: true,
       extra: { options: '-c client_encoding=UTF8' },
-}),
+    }),
 
     // Redis + BullMQ
     BullModule.forRootAsync({
@@ -61,8 +65,9 @@ import { MailerModule } from './mailer/mailer.module';
     ClientsModule,
     AssistantModule,
     MailerModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, MinioService],
 })
 export class AppModule { }

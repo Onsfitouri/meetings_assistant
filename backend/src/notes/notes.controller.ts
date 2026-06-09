@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, Req, UseGuards, UseInterceptors, UploadedFiles } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { NotesService } from './notes.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Request } from 'express';
@@ -24,25 +25,38 @@ export class NotesController {
   }
 
   @Post('meeting/:meetingId')
-  createNote(
+  @UseInterceptors(FilesInterceptor('files', 10)) // Max 10 fichiers
+  async createNote(
     @Param('meetingId') meetingId: string,
     @Body('content') content: string,
+    @UploadedFiles() files: Express.Multer.File[],
     @Req() req: RequestWithUser,
   ) {
-    return this.notesService.createNote(meetingId, content, req.user);
+    return this.notesService.createNote(meetingId, content, req.user, files);
   }
 
   @Patch(':id')
-  updateNote(
+  @UseInterceptors(FilesInterceptor('files', 10)) // Max 10 fichiers
+  async updateNote(
     @Param('id') id: string,
     @Body('content') content: string,
+    @UploadedFiles() files: Express.Multer.File[],
     @Req() req: RequestWithUser,
   ) {
-    return this.notesService.updateNote(id, content, req.user);
+    return this.notesService.updateNote(id, content, req.user, files);
   }
 
   @Delete(':id')
   deleteNote(@Param('id') id: string, @Req() req: RequestWithUser) {
     return this.notesService.deleteNote(id, req.user);
+  }
+
+  @Delete(':id/files/:fileId')
+  deleteNoteFile(
+    @Param('id') id: string,
+    @Param('fileId') fileId: string,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.notesService.deleteNote(id, req.user, fileId);
   }
 }

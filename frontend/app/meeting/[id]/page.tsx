@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
   FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2,
-  Upload, Video, ExternalLink
+  Upload, Video, ExternalLink, Paperclip, File, FileImage, FileArchive
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -17,6 +17,42 @@ const JitsiMeeting = dynamic(() => import('@jitsi/react-sdk').then(mod => mod.Ji
   ssr: false,
   loading: () => <div className="text-center p-10 bg-gray-900 rounded-lg text-white">Chargement de la salle...</div>
 });
+
+interface NoteFile {
+  id: string;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  uploadedAt: string;
+  minioUrl?: string;
+}
+
+interface Note {
+  id: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    name: string;
+  };
+  files?: NoteFile[];
+}
+
+const getFileIcon = (mimeType: string) => {
+  if (!mimeType) return <File className="w-4 h-4 text-gray-500" />;
+  if (mimeType.startsWith('image/')) {
+    return <FileImage className="w-4 h-4 text-blue-500" />;
+  }
+  if (mimeType === 'application/pdf') {
+    return <FileText className="w-4 h-4 text-red-500" />;
+  }
+  if (mimeType.includes('zip') || mimeType.includes('tar') || mimeType.includes('rar') || mimeType.includes('7z')) {
+    return <FileArchive className="w-4 h-4 text-yellow-600" />;
+  }
+  return <File className="w-4 h-4 text-gray-500" />;
+};
 
 interface Meeting {
   id: string;
@@ -65,12 +101,14 @@ export default function MeetingPage() {
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-  const [meetingNotes, setMeetingNotes] = useState<{ id: string; content: string; createdAt: string; updatedAt: string; user: { id: string; name: string } }[]>([]);
+  const [meetingNotes, setMeetingNotes] = useState<Note[]>([]);
   const [noteDraft, setNoteDraft] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteContent, setEditingNoteContent] = useState('');
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+  const [createNoteFiles, setCreateNoteFiles] = useState<File[]>([]);
+  const [editingNoteFiles, setEditingNoteFiles] = useState<File[]>([]);
   const [chatMessages, setChatMessages] = useState<any[]>([]); // Nouvel état pour le chat
   const chatMessagesRef = useRef<any[]>([]);
   const toast = useToast();
@@ -220,13 +258,24 @@ export default function MeetingPage() {
   };
 
   const handleCreateNote = async () => {
-    if (!noteDraft.trim()) return;
+    if (!noteDraft.trim() && createNoteFiles.length === 0) return;
     setIsSavingNote(true);
 
+    const formData = new FormData();
+    formData.append('content', noteDraft.trim());
+    createNoteFiles.forEach((file) => {
+      formData.append('files', file);
+    });
+
     try {
-      const res = await api.post(`/meetings/${id}/notes`, { content: noteDraft });
+      const res = await api.post(`/notes/meeting/${id}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
       setMeetingNotes((prev) => [res.data, ...prev]);
       setNoteDraft('');
+      setCreateNoteFiles([]);
       toast.success('Note ajoutée', 'Votre note a bien été enregistrée.');
     } catch (err) {
       console.error(err);
@@ -237,14 +286,27 @@ export default function MeetingPage() {
   };
 
   const handleSaveNote = async (noteId: string) => {
-    if (!editingNoteContent.trim()) return;
+    const note = meetingNotes.find((n) => n.id === noteId);
+    const existingFiles = note?.files || [];
+    if (!editingNoteContent.trim() && existingFiles.length === 0 && editingNoteFiles.length === 0) return;
     setIsSavingNote(true);
 
+    const formData = new FormData();
+    formData.append('content', editingNoteContent.trim());
+    editingNoteFiles.forEach((file) => {
+      formData.append('files', file);
+    });
+
     try {
-      const res = await api.patch(`/notes/${noteId}`, { content: editingNoteContent });
-      setMeetingNotes((prev) => prev.map((note) => note.id === noteId ? res.data : note));
+      const res = await api.patch(`/notes/${noteId}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      setMeetingNotes((prev) => prev.map((n) => (n.id === noteId ? res.data : n)));
       setEditingNoteId(null);
       setEditingNoteContent('');
+      setEditingNoteFiles([]);
       toast.success('Note mise à jour', 'Modifications enregistrées.');
     } catch (err) {
       console.error(err);
@@ -264,6 +326,19 @@ export default function MeetingPage() {
     } catch (err) {
       console.error(err);
       toast.error('Erreur', 'Impossible de supprimer la note.');
+    }
+  };
+
+  const handleDeleteNoteFile = async (noteId: string, fileId: string) => {
+    if (!window.confirm('Supprimer ce fichier joint ?')) return;
+
+    try {
+      const res = await api.delete(`/notes/${noteId}/files/${fileId}`);
+      setMeetingNotes((prev) => prev.map((n) => (n.id === noteId ? res.data : n)));
+      toast.success('Fichier supprimé', 'Le fichier joint a été supprimé.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Erreur', 'Impossible de supprimer le fichier.');
     }
   };
 
@@ -968,18 +1043,56 @@ export default function MeetingPage() {
                       placeholder="Tapez vos idées, décisions ou points d'action..."
                       className="w-full min-h-[140px] rounded-3xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
                     />
-                    <div className="mt-4 flex flex-wrap gap-3 justify-end">
-                      <button
-                        onClick={() => setNoteDraft('')}
-                        className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
-                      >Annuler</button>
-                      <button
-                        onClick={handleCreateNote}
-                        disabled={isSavingNote || !noteDraft.trim()}
-                        className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        Enregistrer la note
-                      </button>
+
+                    {createNoteFiles.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {createNoteFiles.map((file, idx) => (
+                          <div key={idx} className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold px-3 py-1.5 shadow-sm">
+                            <span className="truncate max-w-[180px]">{file.name}</span>
+                            <span className="text-[10px] text-blue-500">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
+                            <button
+                              type="button"
+                              onClick={() => setCreateNoteFiles((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-blue-500 hover:text-blue-700 transition"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <label className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 cursor-pointer shadow-sm transition">
+                          <Paperclip className="w-4 h-4 text-gray-500" />
+                          <span>Joindre des fichiers</span>
+                          <input
+                            type="file"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              if (e.target.files) {
+                                setCreateNoteFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          onClick={() => { setNoteDraft(''); setCreateNoteFiles([]); }}
+                          className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
+                        >Annuler</button>
+                        <button
+                          onClick={handleCreateNote}
+                          disabled={isSavingNote || (!noteDraft.trim() && createNoteFiles.length === 0)}
+                          className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Enregistrer la note
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1024,22 +1137,117 @@ export default function MeetingPage() {
                                 onChange={(e) => setEditingNoteContent(e.target.value)}
                                 className="w-full min-h-[120px] rounded-3xl border border-gray-200 bg-white p-4 text-sm text-gray-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
                               />
-                              <div className="flex flex-wrap gap-3 justify-end">
-                                <button
-                                  onClick={() => setEditingNoteId(null)}
-                                  className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
-                                >Annuler</button>
-                                <button
-                                  onClick={() => handleSaveNote(note.id)}
-                                  disabled={isSavingNote || !editingNoteContent.trim()}
-                                  className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  Enregistrer
-                                </button>
+
+                              {note.files && note.files.length > 0 && (
+                                <div className="space-y-2">
+                                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Fichiers joints actuels ({note.files.length}) :</p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {note.files.map((file) => (
+                                      <div key={file.id} className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-2.5 shadow-xs">
+                                        <span className="text-xs font-medium text-gray-700 truncate max-w-[200px]">{file.originalName}</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteNoteFile(note.id, file.id)}
+                                          className="p-1 hover:bg-red-50 rounded text-red-500 hover:text-red-700 transition"
+                                          title="Supprimer ce fichier"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {editingNoteFiles.length > 0 && (
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  {editingNoteFiles.map((file, idx) => (
+                                    <div key={idx} className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold px-3 py-1.5 shadow-sm">
+                                      <span className="truncate max-w-[180px]">{file.name}</span>
+                                      <span className="text-[10px] text-blue-500">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingNoteFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                        className="text-blue-500 hover:text-blue-700 transition"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
+                                <div>
+                                  <label className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 cursor-pointer shadow-sm transition">
+                                    <Paperclip className="w-4 h-4 text-gray-500" />
+                                    <span>Ajouter des fichiers</span>
+                                    <input
+                                      type="file"
+                                      multiple
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        if (e.target.files) {
+                                          setEditingNoteFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+                                        }
+                                      }}
+                                    />
+                                  </label>
+                                </div>
+
+                                <div className="flex flex-wrap gap-3">
+                                  <button
+                                    onClick={() => { setEditingNoteId(null); setEditingNoteFiles([]); }}
+                                    className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
+                                  >Annuler</button>
+                                  <button
+                                    onClick={() => handleSaveNote(note.id)}
+                                    disabled={isSavingNote || (!editingNoteContent.trim() && (note.files || []).length === 0 && editingNoteFiles.length === 0)}
+                                    className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+                                  >
+                                    Enregistrer
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           ) : (
-                            <p className="mt-4 whitespace-pre-line text-gray-800 leading-7">{note.content}</p>
+                            <>
+                              <p className="mt-4 whitespace-pre-line text-gray-800 leading-7">{note.content}</p>
+                              
+                              {note.files && note.files.length > 0 && (
+                                <div className="mt-4 border-t border-gray-200 pt-3">
+                                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Pièces jointes ({note.files.length})</p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {note.files.map((file) => (
+                                      <div key={file.id} className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-3 shadow-xs hover:border-blue-300 transition duration-200">
+                                        <div className="flex items-center gap-3 overflow-hidden">
+                                          <div className="p-2 bg-blue-50 rounded-lg text-blue-600 flex-shrink-0">
+                                            {getFileIcon(file.mimeType)}
+                                          </div>
+                                          <div className="overflow-hidden">
+                                            <p className="text-sm font-semibold text-gray-800 truncate" title={file.originalName}>
+                                              {file.originalName}
+                                            </p>
+                                            <p className="text-xs text-gray-400">
+                                              {(file.size / 1024 / 1024).toFixed(2)} MB
+                                            </p>
+                                          </div>
+                                        </div>
+                                        <a
+                                          href={`http://localhost:3000/files/notes/${file.filename}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-blue-600 transition"
+                                          title="Télécharger / Ouvrir"
+                                        >
+                                          <Download className="w-4 h-4" />
+                                        </a>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                       ))}

@@ -9,6 +9,8 @@ import { MailerService } from '../mailer/mailer.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { RecordingStatus } from '../recordings/recording.entity';
 import { UsersService } from '../users/users.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/notification.entity';
 
 @Injectable()
 export class MeetingsService {
@@ -19,6 +21,7 @@ export class MeetingsService {
         private mailerService: MailerService,
         private recordingsService: RecordingsService,
         private usersService: UsersService,
+        private notificationsService: NotificationsService,
     ) { }
 
     // --- Méthodes pour le Controller (API Frontend) ---
@@ -45,11 +48,22 @@ export class MeetingsService {
 
         const savedMeeting = await this.meetingRepository.save(meeting);
 
-        // Envoyer les invitations par email
+        // Envoyer les invitations par email et créer les notifications
         if (participants.length > 0) {
             participants.forEach(participant => {
+                // Email d'invitation
                 this.mailerService.sendMeetingInvitation(participant, savedMeeting).catch(err => {
                     console.error(`Failed to send meeting invitation to ${participant.email}:`, err);
+                });
+
+                // Créer une notification meeting_scheduled
+                this.notificationsService.create(participant.id, {
+                    title: `Nouvelle réunion programmée : ${savedMeeting.title}`,
+                    message: `Vous avez été invité à rejoindre la réunion "${savedMeeting.title}" organisée par ${savedMeeting.organizer?.name || 'un membre de votre équipe'}.`,
+                    type: NotificationType.MEETING_SCHEDULED,
+                    link: `/meeting/${savedMeeting.id}`,
+                }).catch(err => {
+                    console.error(`Failed to create notification for ${participant.id}:`, err);
                 });
             });
         }

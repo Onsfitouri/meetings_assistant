@@ -12,8 +12,10 @@ import {
   FileText,
   StickyNote,
   User,
-  Sparkles
+  Sparkles,
+  Bell
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 const navItems = [
   { name: 'Tableau de bord', href: '/dashboard', icon: LayoutDashboard },
@@ -21,6 +23,7 @@ const navItems = [
   { name: 'Réunions', href: '/dashboard/meetings', icon: Calendar },
   { name: 'Calendrier', href: '/dashboard/calendar', icon: Calendar },
   { name: 'Notes', href: '/dashboard/notes', icon: StickyNote },
+  { name: 'Notifications', href: '/dashboard/notifications', icon: Bell },
   { name: 'Équipes', href: '/dashboard/teams', icon: Users },
   { name: 'Rapports', href: '/dashboard/reports', icon: FileText },
   { name: 'Paramètres', href: '/dashboard/settings', icon: Settings },
@@ -32,8 +35,65 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, logout } = useAuth();
+  const { user, logout, token } = useAuth();
+  const isAuthenticated = !!user && !!token;
   const pathname = usePathname();
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationPollingInterval, setNotificationPollingInterval] = useState<NodeJS.Timeout | null>(null);
+
+  // Fonction pour récupérer les notifications
+  const fetchUnreadNotifications = async () => {
+    try {
+      const authToken = localStorage.getItem('token');
+      if (!authToken) return;
+
+      const response = await fetch('http://localhost:3000/notifications', {
+        headers: {
+          'Authorization': `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        const notifications = await response.json();
+        const unread = notifications.filter((n: any) => !n.isRead).length;
+        setUnreadCount(unread);
+
+        // Afficher une notification toast pour les nouvelles notifications non lues
+        const lastUnreadCount = parseInt(localStorage.getItem('lastUnreadCount') || '0');
+        if (unread > lastUnreadCount) {
+          // Une nouvelle notification est arrivée
+          const newNotifications = notifications.filter((n: any) => !n.isRead).slice(0, unread - lastUnreadCount);
+          newNotifications.forEach((notif: any) => {
+            // Afficher une toast notification (optionnel)
+            console.log('📬 Nouvelle notification:', notif.title);
+          });
+        }
+        localStorage.setItem('lastUnreadCount', unread.toString());
+      }
+    } catch (error) {
+      console.error('Error fetching notifications:', error);
+    }
+  };
+
+  // Configurer le polling des notifications
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    // Récupérer immédiatement
+    fetchUnreadNotifications();
+
+    // Configurer le polling toutes les 30 secondes
+    const interval = setInterval(() => {
+      fetchUnreadNotifications();
+    }, 30000);
+
+    setNotificationPollingInterval(interval);
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isAuthenticated]);
 
   return (
     <div className="flex h-screen bg-gray-100">
@@ -51,7 +111,7 @@ export default function DashboardLayout({
               <Link
                 key={item.name}
                 href={item.href}
-                className={`flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-200 ${
+                className={`flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-200 relative ${
                   isActive 
                     ? 'bg-blue-600 text-white shadow-lg' 
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -59,6 +119,12 @@ export default function DashboardLayout({
               >
                 <item.icon className="w-5 h-5" />
                 <span>{item.name}</span>
+                {/* Badge pour les notifications non lues */}
+                {item.name === 'Notifications' && unreadCount > 0 && (
+                  <span className="ml-auto inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform bg-red-600 rounded-full animate-pulse">
+                    {unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}

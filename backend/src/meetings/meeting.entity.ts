@@ -102,4 +102,8 @@ export class Meeting {
   // Indique si la transcription Teams a déjà été récupérée depuis Graph
   @Column({ default: false })
   teamsTranscriptFetched: boolean;
+
+  // Indique si le rappel par email à T-30 minutes a été envoyé aux participants
+  @Column({ default: false })
+  reminder30MinSent: boolean;
 }
