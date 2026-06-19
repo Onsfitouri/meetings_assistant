@@ -25,6 +25,9 @@ export class TranscriptSegment {
   @Column({ type: 'text' })
   text: string;
 
+  @Column({ nullable: true })
+  editedBy: string;
+
   @ManyToOne(() => Recording, (recording) => recording.segments, {
     onDelete: 'CASCADE',
   })

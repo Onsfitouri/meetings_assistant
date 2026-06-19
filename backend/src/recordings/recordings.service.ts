@@ -213,6 +213,7 @@ export class RecordingsService {
                 await this.vectorizeQueue.add('vectorize', { 
                     recordingId: id, 
                     segments: allSegmentsToVectorize,
+                    chatHistory: recordingWithMeeting.meeting?.chatHistory || '',
                     ...meetingMetadata
                 });
                 this.logger.log(`Recording ${id} queued for vectorization (RAG) with ${allSegmentsToVectorize.length} total segments (Audio: ${mappedAudioSegments.length}, Chat: ${chatSegments.length}).`);
@@ -390,6 +391,9 @@ export class RecordingsService {
 
         // 1. Mise à jour du segment
         segment.text = text;
+        if (user) {
+            segment.editedBy = user.name || user.email || 'Utilisateur inconnu';
+        }
         await this.segmentRepository.save(segment);
 
         // 2. Synchronisation de la transcription globale de la Recording

@@ -1,6 +1,8 @@
 import os
 import json
 import time
+import re
+import io
 import requests
 from redis import Redis
 from dotenv import load_dotenv
@@ -8,6 +10,19 @@ from langchain_mistralai import ChatMistralAI, MistralAIEmbeddings
 from langchain_chroma import Chroma
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.documents import Document
+
+# Document parsing (optionnel selon disponibilité)
+try:
+    import fitz  # PyMuPDF
+    HAS_PYMUPDF = True
+except ImportError:
+    HAS_PYMUPDF = False
+
+try:
+    from docx import Document as DocxDocument
+    HAS_DOCX = True
+except ImportError:
+    HAS_DOCX = False
 
 load_dotenv()
 
@@ -102,6 +117,109 @@ def extract_filters(question: str) -> dict:
 
 # --- Fonctions de traitement ---
 
+def extract_text_from_url(url: str) -> str:
+    """Télécharge une URL et extrait le texte si c'est un PDF, DOCX ou TXT."""
+    try:
+        resp = requests.get(url, timeout=15)
+        if resp.status_code != 200:
+            return ""
+        
+        content_type = resp.headers.get('Content-Type', '')
+        content = resp.content
+        
+        # PDF via PyMuPDF
+        if ('pdf' in content_type or url.lower().endswith('.pdf')) and HAS_PYMUPDF:
+            doc = fitz.open(stream=io.BytesIO(content), filetype="pdf")
+            text = "\n".join([page.get_text() for page in doc])
+            doc.close()
+            return text.strip()
+        
+        # DOCX via python-docx
+        if ('word' in content_type or url.lower().endswith('.docx')) and HAS_DOCX:
+            doc = DocxDocument(io.BytesIO(content))
+            return "\n".join([p.text for p in doc.paragraphs if p.text.strip()])
+        
+        # TXT / plain text
+        if 'text' in content_type or url.lower().endswith('.txt'):
+            return resp.text.strip()
+        
+    except Exception as e:
+        print(f"Warning: Impossible d'extraire le contenu de {url}: {e}")
+    return ""
+
+
+def extract_chat_documents(chat_history_json: str, recording_id: str, meeting_title: str, meeting_date: str, participants_count: int) -> list:
+    """Analyse le chatHistory, extrait les URLs de documents et les vectorise."""
+    if not chat_history_json:
+        return []
+    
+    try:
+        messages = json.loads(chat_history_json) if isinstance(chat_history_json, str) else chat_history_json
+    except Exception:
+        return []
+    
+    # Regex pour détecter les URLs dans les messages
+    url_pattern = re.compile(r'https?://[^\s<>"\']+', re.IGNORECASE)
+    # Extensions de documents supportés
+    doc_extensions = ('.pdf', '.docx', '.doc', '.txt')
+    
+    documents = []
+    seen_urls = set()
+    
+    for msg in messages:
+        text = msg.get('message', '') or msg.get('text', '') or ''
+        urls = url_pattern.findall(text)
+        
+        for url in urls:
+            # On ne traite que les URLs qui pointent vers des documents reconnus
+            url_lower = url.lower().rstrip('.,;)')
+            if not any(url_lower.endswith(ext) for ext in doc_extensions):
+                continue
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            
+            print(f"  Extracting document from chat URL: {url}")
+            doc_text = extract_text_from_url(url)
+            
+            if not doc_text or len(doc_text) < 50:
+                print(f"  Skipping (no usable content): {url}")
+                continue
+            
+            # Chunking simple : segments de 1000 caractères avec chevauchement de 100
+            chunk_size = 1000
+            overlap = 100
+            chunks = []
+            for i in range(0, len(doc_text), chunk_size - overlap):
+                chunk = doc_text[i:i + chunk_size]
+                if len(chunk) >= 50:
+                    chunks.append(chunk)
+            
+            sender = msg.get('displayName') or msg.get('nick', 'Participant')
+            filename = url.split('/')[-1]
+            
+            for idx, chunk in enumerate(chunks):
+                doc = Document(
+                    page_content=f"[Document: {filename}] {chunk}",
+                    metadata={
+                        "recordingId": recording_id,
+                        "source": "chat_document",
+                        "documentUrl": url,
+                        "documentFilename": filename,
+                        "sharedBy": sender,
+                        "chunkIndex": idx,
+                        "meetingTitle": meeting_title,
+                        "meetingDate": meeting_date,
+                        "participantsCount": participants_count
+                    }
+                )
+                documents.append(doc)
+            
+            print(f"  Indexed {len(chunks)} chunks from document: {filename}")
+    
+    return documents
+
+
 def process_ingestion(job_data: dict):
     recording_id = job_data.get('recordingId')
     segments = job_data.get('segments', []) # Liste de {speaker, startTime, endTime, text}
@@ -116,6 +234,7 @@ def process_ingestion(job_data: dict):
     meeting_title = job_data.get('meetingTitle', 'Réunion sans titre')
     meeting_date = job_data.get('meetingDate', '')
     participants_count = job_data.get('participantsCount', 0)
+    chat_history = job_data.get('chatHistory', '')
 
     documents = []
     for seg in segments:
@@ -132,6 +251,14 @@ def process_ingestion(job_data: dict):
             }
         )
         documents.append(doc)
+
+    # Extraction et indexation des documents partagés dans le chat
+    if chat_history:
+        print(f"Scanning chat history for shared documents...")
+        chat_docs = extract_chat_documents(chat_history, recording_id, meeting_title, meeting_date, participants_count)
+        if chat_docs:
+            print(f"Found {len(chat_docs)} document chunks from chat to vectorize.")
+            documents.extend(chat_docs)
 
     # Nettoyage des anciens documents pour éviter les doublons lors des re-vectorisations
     try:

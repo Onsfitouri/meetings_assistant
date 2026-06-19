@@ -5,6 +5,7 @@ import { Repository, In, MoreThanOrEqual, Between } from 'typeorm';
 import { Meeting, MeetingStatus, PlatformType } from './meeting.entity';
 import { User } from '../users/user.entity'; 
 import { UserRole } from '../users/role.enum';
+import { Tag } from '../tags/tag.entity';
 import { MailerService } from '../mailer/mailer.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { RecordingStatus } from '../recordings/recording.entity';
@@ -26,13 +27,20 @@ export class MeetingsService {
 
     // --- Méthodes pour le Controller (API Frontend) ---
 
-    async create(user: User, data: Partial<Meeting> & { participantIds?: string[] }): Promise<Meeting> {
-        const { participantIds, ...meetingData } = data;
+    async create(user: User, data: Partial<Meeting> & { participantIds?: string[], tagIds?: string[] }): Promise<Meeting> {
+        const { participantIds, tagIds, ...meetingData } = data;
         
         let participants: User[] = [];
         if (participantIds && participantIds.length > 0) {
             participants = await this.meetingRepository.manager.getRepository(User).find({
                 where: { id: In(participantIds) }
+            });
+        }
+
+        let tags: Tag[] = [];
+        if (tagIds && tagIds.length > 0) {
+            tags = await this.meetingRepository.manager.getRepository(Tag).find({
+                where: { id: In(tagIds) }
             });
         }
 
@@ -43,7 +51,8 @@ export class MeetingsService {
             ...meetingData,
             organizer: user,
             team: user.team,
-            participants: participants
+            participants: participants,
+            tags: tags
         });
 
         const savedMeeting = await this.meetingRepository.save(meeting);
@@ -71,20 +80,27 @@ export class MeetingsService {
         return savedMeeting;
     }
 
-    async update(id: string, user: User, data: Partial<Meeting> & { participantIds?: string[] }): Promise<Meeting> {
+    async update(id: string, user: User, data: Partial<Meeting> & { participantIds?: string[], tagIds?: string[] }): Promise<Meeting> {
         const meeting = await this.findOne(id, user);
 
         if (user.role !== UserRole.ADMIN && meeting.organizer?.id !== user.id) {
             throw new ForbiddenException("Vous n'avez pas les droits pour modifier cette réunion");
         }
 
-        const { participantIds, ...meetingData } = data;
+        const { participantIds, tagIds, ...meetingData } = data;
 
         if (participantIds) {
             const participants = await this.meetingRepository.manager.getRepository(User).find({
                 where: { id: In(participantIds) }
             });
             meeting.participants = participants;
+        }
+
+        if (tagIds) {
+            const tags = await this.meetingRepository.manager.getRepository(Tag).find({
+                where: { id: In(tagIds) }
+            });
+            meeting.tags = tags;
         }
 
         Object.assign(meeting, meetingData);
@@ -401,7 +417,7 @@ export class MeetingsService {
         // Si Admin : voit tout
         if (user.role === UserRole.ADMIN) {
             return this.meetingRepository.find({ 
-                relations: ['team', 'organizer', 'recording', 'participants'] 
+                relations: ['team', 'organizer', 'recording', 'participants', 'tags'] 
             });
         }
 
@@ -412,14 +428,14 @@ export class MeetingsService {
                 { participants: { id: user.id } },
                 { organizer: { id: user.id } }
             ],
-            relations: ['team', 'organizer', 'recording', 'participants'],
+            relations: ['team', 'organizer', 'recording', 'participants', 'tags'],
         });
     }
 
     async findOne(id: string, user: User): Promise<Meeting> {
         const meeting = await this.meetingRepository.findOne({
             where: { id },
-            relations: ['team', 'organizer', 'recording', 'recording.segments', 'participants'],
+            relations: ['team', 'organizer', 'recording', 'recording.segments', 'participants', 'tags'],
             order: {
                 recording: {
                     segments: {

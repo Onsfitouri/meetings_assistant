@@ -12,7 +12,7 @@ interface RequestWithUser extends Request {
 @Controller('notes')
 @UseGuards(JwtAuthGuard)
 export class NotesController {
-  constructor(private readonly notesService: NotesService) {}
+  constructor(private readonly notesService: NotesService) { }
 
   @Get()
   getMyNotes(@Req() req: RequestWithUser) {

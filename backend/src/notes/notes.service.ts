@@ -7,19 +7,14 @@ import { User } from '../users/user.entity';
 import { UserRole } from '../users/role.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification.entity';
-import { MinioService } from '../minio/minio.service';
+import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-
-/** Nom du bucket MinIO dédié aux fichiers de notes */
-const NOTES_BUCKET = 'notes';
-
-/** Durée de validité des URLs pré-signées : 24 h */
-const PRESIGNED_EXPIRY = 86400;
 
 @Injectable()
 export class NotesService {
   private readonly logger = new Logger(NotesService.name);
+  private readonly uploadsDir = path.join(process.cwd(), 'uploads', 'notes');
 
   constructor(
     @InjectRepository(Note)
@@ -27,8 +22,12 @@ export class NotesService {
     @InjectRepository(Meeting)
     private readonly meetingRepository: Repository<Meeting>,
     private readonly notificationsService: NotificationsService,
-    private readonly minioService: MinioService,
-  ) {}
+  ) {
+    // Créer le répertoire s'il n'existe pas
+    if (!fs.existsSync(this.uploadsDir)) {
+      fs.mkdirSync(this.uploadsDir, { recursive: true });
+    }
+  }
 
   async getNotesForUser(user: User): Promise<Note[]> {
     const query = this.noteRepository.createQueryBuilder('note')
@@ -54,7 +53,7 @@ export class NotesService {
     }
 
     if (!this.userCanAccessMeeting(meeting, user)) {
-      throw new ForbiddenException('Vous n\'avez pas accès à cette réunion');
+      throw new ForbiddenException('Vous n’avez pas accès à cette réunion');
     }
 
     return this.noteRepository.find({
@@ -65,27 +64,29 @@ export class NotesService {
   }
 
   /**
-   * Upload un fichier vers MinIO et retourne les métadonnées NoteFile.
+   * Sauvegarde un fichier uploadé
    */
-  private async saveFile(file: Express.Multer.File): Promise<NoteFile> {
+  private async saveFile(file: Express.Multer.File, meetingId: string): Promise<NoteFile> {
     const fileId = uuidv4();
     const ext = path.extname(file.originalname);
-    const objectName = `${fileId}${ext}`;
+    const filename = `${fileId}${ext}`;
+    const filePath = path.join(this.uploadsDir, filename);
 
     try {
-      await this.minioService.uploadFile(objectName, file.buffer, file.mimetype, NOTES_BUCKET);
+      // Écrire le fichier sur le disque
+      fs.writeFileSync(filePath, file.buffer);
 
       return {
         id: fileId,
-        filename: objectName,
+        filename,
         originalName: file.originalname,
         mimeType: file.mimetype,
         size: file.size,
         uploadedAt: new Date(),
-        minioUrl: objectName, // Stocke le nom d'objet MinIO (pas un chemin local)
+        minioUrl: `/files/notes/${filename}`, // URL d'accès au fichier
       };
     } catch (error) {
-      this.logger.error(`Failed to upload file to MinIO: ${error.message}`);
+      this.logger.error(`Failed to save file: ${error.message}`);
       throw error;
     }
   }
@@ -111,13 +112,13 @@ export class NotesService {
     }
 
     if (!this.userCanAccessMeeting(meeting, user)) {
-      throw new ForbiddenException('Vous n\'avez pas accès à cette réunion');
+      throw new ForbiddenException('Vous n’avez pas accès à cette réunion');
     }
 
     const savedFiles: NoteFile[] = [];
     if (files && files.length > 0) {
       for (const file of files) {
-        const savedFile = await this.saveFile(file);
+        const savedFile = await this.saveFile(file, meetingId);
         savedFiles.push(savedFile);
       }
     }
@@ -177,13 +178,13 @@ export class NotesService {
     }
 
     if (note.user.id !== user.id && user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Vous n\'êtes pas autorisé à modifier cette note');
+      throw new ForbiddenException('Vous n’êtes pas autorisé à modifier cette note');
     }
 
     const newFiles: NoteFile[] = [];
     if (files && files.length > 0) {
       for (const file of files) {
-        const savedFile = await this.saveFile(file);
+        const savedFile = await this.saveFile(file, note.meeting.id);
         newFiles.push(savedFile);
       }
     }
@@ -212,11 +213,10 @@ export class NotesService {
     }
 
     if (note.user.id !== user.id && user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Vous n\'êtes pas autorisé à supprimer cette note');
+      throw new ForbiddenException('Vous n’êtes pas autorisé à supprimer cette note');
     }
 
     if (fileId) {
-      // Suppression d'un seul fichier
       const files = note.files || [];
       const fileToDelete = files.find((f) => f.id === fileId);
 
@@ -224,34 +224,32 @@ export class NotesService {
         throw new NotFoundException('Fichier introuvable dans cette note');
       }
 
+      const filePath = path.join(this.uploadsDir, fileToDelete.filename);
       try {
-        await this.minioService.deleteFile(fileToDelete.filename, NOTES_BUCKET);
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
       } catch (error) {
-        this.logger.error(`Failed to delete file ${fileToDelete.filename} from MinIO: ${error.message}`);
+        this.logger.error(`Failed to delete physical file ${filePath}: ${error.message}`);
       }
 
       note.files = files.filter((f) => f.id !== fileId);
       return this.noteRepository.save(note);
     } else {
-      // Suppression de la note entière : supprimer tous les fichiers
       const files = note.files || [];
       for (const file of files) {
+        const filePath = path.join(this.uploadsDir, file.filename);
         try {
-          await this.minioService.deleteFile(file.filename, NOTES_BUCKET);
+          if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+          }
         } catch (error) {
-          this.logger.error(`Failed to delete file ${file.filename} from MinIO on note deletion: ${error.message}`);
+          this.logger.error(`Failed to delete physical file ${filePath} on note deletion: ${error.message}`);
         }
       }
 
       await this.noteRepository.delete(id);
     }
-  }
-
-  /**
-   * Génère une URL pré-signée pour télécharger un fichier de note.
-   */
-  async getFilePresignedUrl(objectName: string): Promise<string> {
-    return this.minioService.getPresignedUrl(objectName, NOTES_BUCKET, PRESIGNED_EXPIRY);
   }
 
   private userCanAccessMeeting(meeting: Meeting, user: User): boolean {

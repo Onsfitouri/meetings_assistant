@@ -19,7 +19,9 @@ import { NotesModule } from './notes/notes.module';
 import { MailerModule } from './mailer/mailer.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { MinioService } from './minio/minio.service';
-
+import { TagsModule } from './tags/tags.module';
+import { IntegrationsModule } from './integrations/integrations.module';
+import { ExportModule } from './export/export.module';
 @Module({
   imports: [
     // Config globale
@@ -66,6 +68,9 @@ import { MinioService } from './minio/minio.service';
     AssistantModule,
     MailerModule,
     NotificationsModule,
+    TagsModule,
+    IntegrationsModule,
+    ExportModule,
   ],
   controllers: [AppController],
   providers: [AppService, MinioService],

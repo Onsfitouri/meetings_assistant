@@ -13,14 +13,16 @@ import {
   StickyNote,
   User,
   Sparkles,
-  Bell
+  Bell,
+  Puzzle,
+  Video,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const navItems = [
   { name: 'Tableau de bord', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Assistant AI', href: '/dashboard/assistant', icon: Sparkles },
-  { name: 'Réunions', href: '/dashboard/meetings', icon: Calendar },
+  { name: 'Réunions', href: '/dashboard/meetings', icon: Video },
   { name: 'Calendrier', href: '/dashboard/calendar', icon: Calendar },
   { name: 'Notes', href: '/dashboard/notes', icon: StickyNote },
   { name: 'Notifications', href: '/dashboard/notifications', icon: Bell },
@@ -28,6 +30,7 @@ const navItems = [
   { name: 'Rapports', href: '/dashboard/reports', icon: FileText },
   { name: 'Paramètres', href: '/dashboard/settings', icon: Settings },
   { name: 'Mon Profil', href: '/dashboard/profile', icon: User },
+  { name: 'Integrations', href: '/dashboard/integrations', icon: Puzzle },
 ];
 
 export default function DashboardLayout({

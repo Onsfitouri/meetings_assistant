@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
   FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2,
-  Upload, Video, ExternalLink, Paperclip, File, FileImage, FileArchive
+  Upload, Video, ExternalLink, Paperclip, File, FileImage, FileArchive, Tag as TagIcon, Plus
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -67,6 +67,11 @@ interface Meeting {
   participants?: any[];
   organizer?: any;
   chatHistory?: string | any[];
+  team?: {
+    id: string;
+    name: string;
+    users?: { id: string, name: string, email: string }[];
+  } | null;
   recording?: {
     id: string;
     duration: number;
@@ -82,8 +87,14 @@ interface Meeting {
       startTime: number;
       endTime: number;
       text: string;
+      editedBy?: string;
     }[];
   } | null;
+  tags?: {
+    id: string;
+    name: string;
+    color: string;
+  }[];
 }
 
 export default function MeetingPage() {
@@ -95,6 +106,11 @@ export default function MeetingPage() {
   const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'chat' | 'synthese' | 'actions' | 'assistant' | 'notes'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [transcriptionSearch, setTranscriptionSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const segmentsPerPage = 100;
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [transcriptionSearch, activeTab]);
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [editingSpeakerName, setEditingSpeakerName] = useState<string | null>(null);
@@ -121,6 +137,17 @@ export default function MeetingPage() {
 
   // État pour la récupération de transcription Teams
   const [isFetchingTranscript, setIsFetchingTranscript] = useState(false);
+
+  // Tags
+  const [allTags, setAllTags] = useState<{id: string, name: string, color: string}[]>([]);
+  const [isTagMenuOpen, setIsTagMenuOpen] = useState(false);
+  const [newTagName, setNewTagName] = useState('');
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [exportingType, setExportingType] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.get('/tags').then(res => setAllTags(res.data)).catch(console.error);
+  }, []);
 
   const handleStartJitsi = async () => {
     if (!meeting) return;
@@ -189,6 +216,54 @@ export default function MeetingPage() {
     }
   };
 
+  const handleExport = async (type: 'pdf' | 'word') => {
+    if (!meeting) return;
+    setExportingType(type);
+    try {
+      const response = await api.get(`/export/${type}/${meeting.id}`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `meeting-${meeting.id}.${type === 'word' ? 'docx' : 'pdf'}`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast.success('Export réussi', `Fichier ${type.toUpperCase()} téléchargé.`);
+    } catch (error) {
+      console.error('Erreur export', error);
+      toast.error('Erreur', `Impossible de générer le fichier ${type.toUpperCase()}.`);
+    } finally {
+      setExportingType(null);
+      setIsExportMenuOpen(false);
+    }
+  };
+
+  const handleSendToSlack = async () => {
+    if (!meeting) return;
+    setExportingType('slack');
+    try {
+      const channelId = window.prompt("Entrez l'ID du canal Slack (ex: C12345678) :");
+      if (!channelId) {
+        setExportingType(null);
+        setIsExportMenuOpen(false);
+        return;
+      }
+      
+      const res = await api.post(`/export/slack/${meeting.id}`, { channelId });
+      if (res.data.success) {
+        toast.success('Envoyé sur Slack', 'Le compte rendu a été partagé sur Slack.');
+      } else {
+        toast.error('Erreur Slack', res.data.message || 'Impossible d\'envoyer.');
+      }
+    } catch (error: any) {
+      console.error('Erreur Slack', error);
+      toast.error('Erreur', error.response?.data?.message || 'Erreur lors de l\'envoi vers Slack.');
+    } finally {
+      setExportingType(null);
+      setIsExportMenuOpen(false);
+    }
+  };
+
   const handleRenameSpeaker = async (oldName: string) => {
     if (!meeting?.recording?.id) return;
     try {
@@ -241,6 +316,46 @@ export default function MeetingPage() {
         console.error(err);
         toast.error('Erreur', 'Impossible de mettre à jour le segment');
     }
+  };
+
+  const handleAddExistingTag = async (tagId: string) => {
+    if (!meeting) return;
+    const newTagIds = [...(meeting.tags || []).map(t => t.id), tagId];
+    try {
+      await api.patch(`/meetings/${meeting.id}`, { tagIds: newTagIds });
+      const addedTag = allTags.find(t => t.id === tagId);
+      if (addedTag) setMeeting({ ...meeting, tags: [...(meeting.tags || []), addedTag] });
+      setIsTagMenuOpen(false);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleCreateAndAddTag = async () => {
+    if (!meeting || !newTagName.trim()) return;
+    try {
+      const res = await api.post('/tags', { name: newTagName.trim() });
+      const newTag = res.data;
+      setAllTags([...allTags, newTag]);
+      const newTagIds = [...(meeting.tags || []).map(t => t.id), newTag.id];
+      await api.patch(`/meetings/${meeting.id}`, { tagIds: newTagIds });
+      setMeeting({ ...meeting, tags: [...(meeting.tags || []), newTag] });
+      setNewTagName('');
+      setIsTagMenuOpen(false);
+    } catch (err: any) { 
+        if (err.response?.status === 409) {
+            toast.error('Erreur', 'Ce tag existe déjà');
+        } else {
+            console.error(err); 
+        }
+    }
+  };
+
+  const handleRemoveTag = async (tagId: string) => {
+    if (!meeting) return;
+    const newTagIds = (meeting.tags || []).filter(t => t.id !== tagId).map(t => t.id);
+    try {
+      await api.patch(`/meetings/${meeting.id}`, { tagIds: newTagIds });
+      setMeeting({ ...meeting, tags: (meeting.tags || []).filter(t => t.id !== tagId) });
+    } catch (err) { console.error(err); }
   };
 
   const fetchMeetingNotes = async () => {
@@ -460,8 +575,63 @@ export default function MeetingPage() {
                 <ArrowLeft className="w-5 h-5 text-gray-600"/>
               </button>
               <div>
-                <h1 className="text-xl font-bold text-gray-900">{meeting.title}</h1>
-                <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                <div className="flex items-center gap-3">
+                  <h1 className="text-xl font-bold text-gray-900">{meeting.title}</h1>
+                  {meeting.tags?.map(tag => (
+                    <span key={tag.id} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
+                      <TagIcon className="w-3 h-3" />
+                      {tag.name}
+                      <button onClick={() => handleRemoveTag(tag.id)} className="ml-1 hover:text-red-500"><X className="w-3 h-3"/></button>
+                    </span>
+                  ))}
+                  <div className="relative">
+                    <button 
+                      onClick={() => setIsTagMenuOpen(!isTagMenuOpen)}
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 transition"
+                      title="Ajouter un tag"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    {isTagMenuOpen && (
+                      <div className="absolute top-full left-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 p-2 z-50">
+                        <div className="text-xs font-medium text-gray-500 mb-2 px-2 flex justify-between items-center">
+                            Tags existants
+                            <button onClick={() => setIsTagMenuOpen(false)}><X className="w-3 h-3 hover:text-red-500"/></button>
+                        </div>
+                        <div className="max-h-40 overflow-y-auto">
+                          {allTags.filter(t => !meeting.tags?.find(mt => mt.id === t.id)).map(tag => (
+                            <button 
+                              key={tag.id}
+                              onClick={() => handleAddExistingTag(tag.id)}
+                              className="w-full text-left px-2 py-1.5 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2"
+                            >
+                              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                              {tag.name}
+                            </button>
+                          ))}
+                          {allTags.filter(t => !meeting.tags?.find(mt => mt.id === t.id)).length === 0 && (
+                              <p className="text-xs text-gray-400 px-2 italic">Aucun autre tag existant.</p>
+                          )}
+                        </div>
+                        <div className="border-t my-2" />
+                        <div className="flex gap-2 px-1">
+                          <input 
+                            type="text" 
+                            placeholder="Nouveau tag..." 
+                            className="flex-1 text-sm border rounded px-2 py-1 outline-none focus:border-blue-500"
+                            value={newTagName}
+                            onChange={(e) => setNewTagName(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleCreateAndAddTag()}
+                          />
+                          <button onClick={handleCreateAndAddTag} className="bg-blue-600 text-white rounded p-1 hover:bg-blue-700">
+                            <Plus className="w-4 h-4"/>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 text-sm text-gray-500 mt-2">
                   <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4"/> {new Date(meeting.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
                   {meeting.recording && (
                     <>
@@ -472,11 +642,38 @@ export default function MeetingPage() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 relative">
               {meeting.recording?.summary && (
-                <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700">
-                  <Download className="w-4 h-4"/> Exporter PDF
-                </button>
+                <>
+                  <button 
+                    onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700"
+                    disabled={exportingType !== null}
+                  >
+                    {exportingType ? <Loader2 className="w-4 h-4 animate-spin"/> : <Download className="w-4 h-4"/>}
+                    Exporter / Partager
+                  </button>
+                  {isExportMenuOpen && (
+                    <div className="absolute top-full right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 p-2 z-50">
+                      <button onClick={() => handleExport('pdf')} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-red-500" /> Télécharger PDF
+                      </button>
+                      <button onClick={() => handleExport('word')} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-blue-500" /> Télécharger Word
+                      </button>
+                      <div className="border-t my-1" />
+                      <button onClick={handleSendToSlack} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <span className="text-[#4A154B] font-bold">#</span> Partager sur Slack
+                      </button>
+                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Notion sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <span className="font-bold">N</span> Ajouter à Notion
+                      </button>
+                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Jira sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <span className="font-bold text-blue-600">J</span> Créer ticket Jira
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -896,9 +1093,15 @@ export default function MeetingPage() {
 
                       if (filtered.length === 0) return <p className="text-center text-gray-400 py-10">Aucun résultat.</p>;
 
-                      return filtered.map((segment) => (
-                        <div 
-                          key={segment.id} 
+                      const totalPages = Math.ceil(filtered.length / segmentsPerPage);
+                      const paginatedSegments = filtered.slice((currentPage - 1) * segmentsPerPage, currentPage * segmentsPerPage);
+                      
+                      const teamUsers = meeting.team?.users || [];
+                      const uniqueSpeakers = Array.from(new Set(meeting.recording.segments.map(s => s.speaker)));
+
+                      const mappedSegments = paginatedSegments.map((segment) => (
+                            <div 
+                              key={segment.id} 
                           className={`group flex gap-3 p-3 rounded-xl transition border ${
                             transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase())
                               ? 'bg-blue-50 border-blue-200'
@@ -920,6 +1123,7 @@ export default function MeetingPage() {
                                     <div className="flex items-center gap-1">
                                         <input 
                                             type="text" 
+                                            list="team-members"
                                             className="border border-blue-300 rounded px-2 py-0.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none w-32"
                                             value={newSpeakerName}
                                             onChange={(e) => setNewSpeakerName(e.target.value)}
@@ -980,13 +1184,57 @@ export default function MeetingPage() {
                                     </div>
                                 </div>
                             ) : (
-                                <p className="text-sm text-gray-800 leading-relaxed">
-                                  {highlightText(segment.text, transcriptionSearch)}
-                                </p>
+                                <div>
+                                  <p className="text-sm text-gray-800 leading-relaxed">
+                                    {highlightText(segment.text, transcriptionSearch)}
+                                  </p>
+                                  {segment.editedBy && (
+                                    <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
+                                      <Edit2 className="w-3 h-3"/> (Modifié par {segment.editedBy})
+                                    </p>
+                                  )}
+                                </div>
                             )}
                           </div>
                         </div>
                       ));
+
+                      return (
+                        <>
+                          <datalist id="team-members">
+                            {teamUsers.map(u => (
+                              <option key={u.id} value={u.name} />
+                            ))}
+                            {uniqueSpeakers.map(s => (
+                              <option key={s} value={s} />
+                            ))}
+                          </datalist>
+
+                          {mappedSegments}
+                          
+                          {totalPages > 1 && (
+                            <div className="flex items-center justify-between border-t pt-4 mt-6">
+                              <button 
+                                disabled={currentPage === 1}
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                className="px-4 py-2 text-sm text-gray-700 bg-white border rounded-lg disabled:opacity-50 hover:bg-gray-50 transition"
+                              >
+                                Précédent
+                              </button>
+                              <span className="text-sm text-gray-500 font-medium">
+                                Page {currentPage} sur {totalPages}
+                              </span>
+                              <button 
+                                disabled={currentPage === totalPages}
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                className="px-4 py-2 text-sm text-gray-700 bg-white border rounded-lg disabled:opacity-50 hover:bg-gray-50 transition"
+                              >
+                                Suivant
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
                     })()
                   )}
                 </div>

@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import Link from 'next/link';
-import { Search, StickyNote, Edit3, Trash2, ArrowRight, Paperclip, File, FileImage, FileArchive, Download, X, FileText } from 'lucide-react';
+import { Search, StickyNote, Edit3, Trash2, ArrowRight, Paperclip, File, FileImage, FileArchive, Download, X, FileText, PlusCircle, Loader2 } from 'lucide-react';
+import CreateNoteModal from '@/components/CreateNoteModal';
+import { useToast, ToastContainer } from '@/components/ui/Toast';
 
 interface NoteFile {
   id: string;
@@ -51,6 +53,8 @@ export default function NotesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [editingNoteFiles, setEditingNoteFiles] = useState<File[]>([]);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     if (!user) return;
@@ -75,11 +79,15 @@ export default function NotesPage() {
       const normalizedSearch = searchTerm.trim().toLowerCase();
       if (!normalizedSearch) return true;
       return (
-        note.content.toLowerCase().includes(normalizedSearch) ||
-        note.meeting.title.toLowerCase().includes(normalizedSearch)
+        (note.content?.toLowerCase() || '').includes(normalizedSearch) ||
+        (note.meeting?.title?.toLowerCase() || '').includes(normalizedSearch)
       );
     });
   }, [notes, searchTerm]);
+
+  const handleNoteCreated = (newNote: Note) => {
+    setNotes((prev) => [newNote, ...prev]);
+  };
 
   const groupedByMeeting = useMemo(() => {
     return filteredNotes.reduce((groups: Record<string, { meeting: Note['meeting']; notes: Note[] }>, note) => {
@@ -118,8 +126,10 @@ export default function NotesPage() {
       setEditingNoteId(null);
       setEditingContent('');
       setEditingNoteFiles([]);
+      toast.success('Note mise à jour', 'Vos modifications ont été enregistrées.');
     } catch (error) {
       console.error('Erreur mise à jour note', error);
+      toast.error('Erreur', 'Impossible de mettre à jour la note.');
     } finally {
       setIsSaving(false);
     }
@@ -130,8 +140,10 @@ export default function NotesPage() {
     try {
       await api.delete(`/notes/${noteId}`);
       setNotes((prev) => prev.filter((note) => note.id !== noteId));
+      toast.success('Note supprimée', 'La note a été supprimée avec succès.');
     } catch (error) {
       console.error('Erreur suppression note', error);
+      toast.error('Erreur', 'Impossible de supprimer la note.');
     }
   };
 
@@ -141,8 +153,10 @@ export default function NotesPage() {
     try {
       const res = await api.delete(`/notes/${noteId}/files/${fileId}`);
       setNotes((prev) => prev.map((n) => (n.id === noteId ? res.data : n)));
+      toast.success('Fichier supprimé', 'Le fichier joint a été supprimé.');
     } catch (error) {
       console.error('Erreur suppression fichier joint', error);
+      toast.error('Erreur', 'Impossible de supprimer le fichier joint.');
     }
   };
 
@@ -159,25 +173,57 @@ export default function NotesPage() {
           </p>
         </div>
 
-        <div className="w-full md:w-auto">
+        <div className="w-full md:w-auto flex flex-col sm:flex-row gap-3 items-center">
           <div className="relative w-full md:w-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
             <input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Rechercher une note ou une réunion..."
-              className="w-full pl-11 pr-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="w-full pl-11 pr-10 py-3 rounded-2xl border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
             />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition"
+                type="button"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="w-full sm:w-auto px-5 py-3 bg-blue-600 text-white font-bold rounded-2xl shadow-sm hover:bg-blue-700 transition flex items-center justify-center gap-2 whitespace-nowrap"
+            type="button"
+          >
+            <PlusCircle className="w-5 h-5" />
+            Nouvelle note
+          </button>
         </div>
       </div>
 
       <div className="grid gap-6">
         {isLoading ? (
-          <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">Chargement des notes...</div>
+          <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-550 shadow-sm flex items-center justify-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
+            Chargement des notes...
+          </div>
+        ) : notes.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-550 shadow-sm">
+            Aucune note pour le moment. Prenez une note depuis une réunion active ou ouverte, ou créez-en une directement.
+          </div>
         ) : Object.keys(groupedByMeeting).length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">
-            Aucune note pour le moment. Prenez une note depuis une réunion active ou ouverte.
+          <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-550 shadow-sm">
+            <Search className="w-8 h-8 mx-auto mb-2 text-gray-400 opacity-60" />
+            Aucun résultat ne correspond à votre recherche.
+            <button
+              onClick={() => setSearchTerm('')}
+              className="mt-3 block mx-auto text-sm text-blue-600 font-semibold hover:underline"
+              type="button"
+            >
+              Réinitialiser la recherche
+            </button>
           </div>
         ) : (
           Object.values(groupedByMeeting).map((group) => (
@@ -344,6 +390,8 @@ export default function NotesPage() {
           ))
         )}
       </div>
+      <CreateNoteModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} onSuccess={handleNoteCreated} />
+      <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
     </div>
   );
 }
