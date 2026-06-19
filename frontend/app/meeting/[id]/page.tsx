@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
   FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2,
-  Upload, Video, ExternalLink
+  Upload, Video, ExternalLink, Paperclip, File, FileImage, FileArchive, Tag as TagIcon, Plus
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -17,6 +17,42 @@ const JitsiMeeting = dynamic(() => import('@jitsi/react-sdk').then(mod => mod.Ji
   ssr: false,
   loading: () => <div className="text-center p-10 bg-gray-900 rounded-lg text-white">Chargement de la salle...</div>
 });
+
+interface NoteFile {
+  id: string;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  uploadedAt: string;
+  minioUrl?: string;
+}
+
+interface Note {
+  id: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    name: string;
+  };
+  files?: NoteFile[];
+}
+
+const getFileIcon = (mimeType: string) => {
+  if (!mimeType) return <File className="w-4 h-4 text-gray-500" />;
+  if (mimeType.startsWith('image/')) {
+    return <FileImage className="w-4 h-4 text-blue-500" />;
+  }
+  if (mimeType === 'application/pdf') {
+    return <FileText className="w-4 h-4 text-red-500" />;
+  }
+  if (mimeType.includes('zip') || mimeType.includes('tar') || mimeType.includes('rar') || mimeType.includes('7z')) {
+    return <FileArchive className="w-4 h-4 text-yellow-600" />;
+  }
+  return <File className="w-4 h-4 text-gray-500" />;
+};
 
 interface Meeting {
   id: string;
@@ -31,6 +67,11 @@ interface Meeting {
   participants?: any[];
   organizer?: any;
   chatHistory?: string | any[];
+  team?: {
+    id: string;
+    name: string;
+    users?: { id: string, name: string, email: string }[];
+  } | null;
   recording?: {
     id: string;
     duration: number;
@@ -46,8 +87,14 @@ interface Meeting {
       startTime: number;
       endTime: number;
       text: string;
+      editedBy?: string;
     }[];
   } | null;
+  tags?: {
+    id: string;
+    name: string;
+    color: string;
+  }[];
 }
 
 export default function MeetingPage() {
@@ -59,18 +106,25 @@ export default function MeetingPage() {
   const [activeTab, setActiveTab] = useState<'statics'|'transcription' | 'chat' | 'synthese' | 'actions' | 'assistant' | 'notes'>('synthese');
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [transcriptionSearch, setTranscriptionSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const segmentsPerPage = 100;
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [transcriptionSearch, activeTab]);
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [editingSpeakerName, setEditingSpeakerName] = useState<string | null>(null);
   const [newSpeakerName, setNewSpeakerName] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-  const [meetingNotes, setMeetingNotes] = useState<{ id: string; content: string; createdAt: string; updatedAt: string; user: { id: string; name: string } }[]>([]);
+  const [meetingNotes, setMeetingNotes] = useState<Note[]>([]);
   const [noteDraft, setNoteDraft] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteContent, setEditingNoteContent] = useState('');
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+  const [createNoteFiles, setCreateNoteFiles] = useState<File[]>([]);
+  const [editingNoteFiles, setEditingNoteFiles] = useState<File[]>([]);
   const [chatMessages, setChatMessages] = useState<any[]>([]); // Nouvel état pour le chat
   const chatMessagesRef = useRef<any[]>([]);
   const toast = useToast();
@@ -83,6 +137,17 @@ export default function MeetingPage() {
 
   // État pour la récupération de transcription Teams
   const [isFetchingTranscript, setIsFetchingTranscript] = useState(false);
+
+  // Tags
+  const [allTags, setAllTags] = useState<{id: string, name: string, color: string}[]>([]);
+  const [isTagMenuOpen, setIsTagMenuOpen] = useState(false);
+  const [newTagName, setNewTagName] = useState('');
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [exportingType, setExportingType] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.get('/tags').then(res => setAllTags(res.data)).catch(console.error);
+  }, []);
 
   const handleStartJitsi = async () => {
     if (!meeting) return;
@@ -151,6 +216,54 @@ export default function MeetingPage() {
     }
   };
 
+  const handleExport = async (type: 'pdf' | 'word') => {
+    if (!meeting) return;
+    setExportingType(type);
+    try {
+      const response = await api.get(`/export/${type}/${meeting.id}`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `meeting-${meeting.id}.${type === 'word' ? 'docx' : 'pdf'}`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast.success('Export réussi', `Fichier ${type.toUpperCase()} téléchargé.`);
+    } catch (error) {
+      console.error('Erreur export', error);
+      toast.error('Erreur', `Impossible de générer le fichier ${type.toUpperCase()}.`);
+    } finally {
+      setExportingType(null);
+      setIsExportMenuOpen(false);
+    }
+  };
+
+  const handleSendToSlack = async () => {
+    if (!meeting) return;
+    setExportingType('slack');
+    try {
+      const channelId = window.prompt("Entrez l'ID du canal Slack (ex: C12345678) :");
+      if (!channelId) {
+        setExportingType(null);
+        setIsExportMenuOpen(false);
+        return;
+      }
+      
+      const res = await api.post(`/export/slack/${meeting.id}`, { channelId });
+      if (res.data.success) {
+        toast.success('Envoyé sur Slack', 'Le compte rendu a été partagé sur Slack.');
+      } else {
+        toast.error('Erreur Slack', res.data.message || 'Impossible d\'envoyer.');
+      }
+    } catch (error: any) {
+      console.error('Erreur Slack', error);
+      toast.error('Erreur', error.response?.data?.message || 'Erreur lors de l\'envoi vers Slack.');
+    } finally {
+      setExportingType(null);
+      setIsExportMenuOpen(false);
+    }
+  };
+
   const handleRenameSpeaker = async (oldName: string) => {
     if (!meeting?.recording?.id) return;
     try {
@@ -205,6 +318,46 @@ export default function MeetingPage() {
     }
   };
 
+  const handleAddExistingTag = async (tagId: string) => {
+    if (!meeting) return;
+    const newTagIds = [...(meeting.tags || []).map(t => t.id), tagId];
+    try {
+      await api.patch(`/meetings/${meeting.id}`, { tagIds: newTagIds });
+      const addedTag = allTags.find(t => t.id === tagId);
+      if (addedTag) setMeeting({ ...meeting, tags: [...(meeting.tags || []), addedTag] });
+      setIsTagMenuOpen(false);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleCreateAndAddTag = async () => {
+    if (!meeting || !newTagName.trim()) return;
+    try {
+      const res = await api.post('/tags', { name: newTagName.trim() });
+      const newTag = res.data;
+      setAllTags([...allTags, newTag]);
+      const newTagIds = [...(meeting.tags || []).map(t => t.id), newTag.id];
+      await api.patch(`/meetings/${meeting.id}`, { tagIds: newTagIds });
+      setMeeting({ ...meeting, tags: [...(meeting.tags || []), newTag] });
+      setNewTagName('');
+      setIsTagMenuOpen(false);
+    } catch (err: any) { 
+        if (err.response?.status === 409) {
+            toast.error('Erreur', 'Ce tag existe déjà');
+        } else {
+            console.error(err); 
+        }
+    }
+  };
+
+  const handleRemoveTag = async (tagId: string) => {
+    if (!meeting) return;
+    const newTagIds = (meeting.tags || []).filter(t => t.id !== tagId).map(t => t.id);
+    try {
+      await api.patch(`/meetings/${meeting.id}`, { tagIds: newTagIds });
+      setMeeting({ ...meeting, tags: (meeting.tags || []).filter(t => t.id !== tagId) });
+    } catch (err) { console.error(err); }
+  };
+
   const fetchMeetingNotes = async () => {
     if (!id) return;
     setIsLoadingNotes(true);
@@ -220,13 +373,24 @@ export default function MeetingPage() {
   };
 
   const handleCreateNote = async () => {
-    if (!noteDraft.trim()) return;
+    if (!noteDraft.trim() && createNoteFiles.length === 0) return;
     setIsSavingNote(true);
 
+    const formData = new FormData();
+    formData.append('content', noteDraft.trim());
+    createNoteFiles.forEach((file) => {
+      formData.append('files', file);
+    });
+
     try {
-      const res = await api.post(`/meetings/${id}/notes`, { content: noteDraft });
+      const res = await api.post(`/notes/meeting/${id}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
       setMeetingNotes((prev) => [res.data, ...prev]);
       setNoteDraft('');
+      setCreateNoteFiles([]);
       toast.success('Note ajoutée', 'Votre note a bien été enregistrée.');
     } catch (err) {
       console.error(err);
@@ -237,14 +401,27 @@ export default function MeetingPage() {
   };
 
   const handleSaveNote = async (noteId: string) => {
-    if (!editingNoteContent.trim()) return;
+    const note = meetingNotes.find((n) => n.id === noteId);
+    const existingFiles = note?.files || [];
+    if (!editingNoteContent.trim() && existingFiles.length === 0 && editingNoteFiles.length === 0) return;
     setIsSavingNote(true);
 
+    const formData = new FormData();
+    formData.append('content', editingNoteContent.trim());
+    editingNoteFiles.forEach((file) => {
+      formData.append('files', file);
+    });
+
     try {
-      const res = await api.patch(`/notes/${noteId}`, { content: editingNoteContent });
-      setMeetingNotes((prev) => prev.map((note) => note.id === noteId ? res.data : note));
+      const res = await api.patch(`/notes/${noteId}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      setMeetingNotes((prev) => prev.map((n) => (n.id === noteId ? res.data : n)));
       setEditingNoteId(null);
       setEditingNoteContent('');
+      setEditingNoteFiles([]);
       toast.success('Note mise à jour', 'Modifications enregistrées.');
     } catch (err) {
       console.error(err);
@@ -264,6 +441,19 @@ export default function MeetingPage() {
     } catch (err) {
       console.error(err);
       toast.error('Erreur', 'Impossible de supprimer la note.');
+    }
+  };
+
+  const handleDeleteNoteFile = async (noteId: string, fileId: string) => {
+    if (!window.confirm('Supprimer ce fichier joint ?')) return;
+
+    try {
+      const res = await api.delete(`/notes/${noteId}/files/${fileId}`);
+      setMeetingNotes((prev) => prev.map((n) => (n.id === noteId ? res.data : n)));
+      toast.success('Fichier supprimé', 'Le fichier joint a été supprimé.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Erreur', 'Impossible de supprimer le fichier.');
     }
   };
 
@@ -385,8 +575,63 @@ export default function MeetingPage() {
                 <ArrowLeft className="w-5 h-5 text-gray-600"/>
               </button>
               <div>
-                <h1 className="text-xl font-bold text-gray-900">{meeting.title}</h1>
-                <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                <div className="flex items-center gap-3">
+                  <h1 className="text-xl font-bold text-gray-900">{meeting.title}</h1>
+                  {meeting.tags?.map(tag => (
+                    <span key={tag.id} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
+                      <TagIcon className="w-3 h-3" />
+                      {tag.name}
+                      <button onClick={() => handleRemoveTag(tag.id)} className="ml-1 hover:text-red-500"><X className="w-3 h-3"/></button>
+                    </span>
+                  ))}
+                  <div className="relative">
+                    <button 
+                      onClick={() => setIsTagMenuOpen(!isTagMenuOpen)}
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 transition"
+                      title="Ajouter un tag"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    {isTagMenuOpen && (
+                      <div className="absolute top-full left-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 p-2 z-50">
+                        <div className="text-xs font-medium text-gray-500 mb-2 px-2 flex justify-between items-center">
+                            Tags existants
+                            <button onClick={() => setIsTagMenuOpen(false)}><X className="w-3 h-3 hover:text-red-500"/></button>
+                        </div>
+                        <div className="max-h-40 overflow-y-auto">
+                          {allTags.filter(t => !meeting.tags?.find(mt => mt.id === t.id)).map(tag => (
+                            <button 
+                              key={tag.id}
+                              onClick={() => handleAddExistingTag(tag.id)}
+                              className="w-full text-left px-2 py-1.5 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2"
+                            >
+                              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                              {tag.name}
+                            </button>
+                          ))}
+                          {allTags.filter(t => !meeting.tags?.find(mt => mt.id === t.id)).length === 0 && (
+                              <p className="text-xs text-gray-400 px-2 italic">Aucun autre tag existant.</p>
+                          )}
+                        </div>
+                        <div className="border-t my-2" />
+                        <div className="flex gap-2 px-1">
+                          <input 
+                            type="text" 
+                            placeholder="Nouveau tag..." 
+                            className="flex-1 text-sm border rounded px-2 py-1 outline-none focus:border-blue-500"
+                            value={newTagName}
+                            onChange={(e) => setNewTagName(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleCreateAndAddTag()}
+                          />
+                          <button onClick={handleCreateAndAddTag} className="bg-blue-600 text-white rounded p-1 hover:bg-blue-700">
+                            <Plus className="w-4 h-4"/>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 text-sm text-gray-500 mt-2">
                   <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4"/> {new Date(meeting.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
                   {meeting.recording && (
                     <>
@@ -397,11 +642,38 @@ export default function MeetingPage() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 relative">
               {meeting.recording?.summary && (
-                <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700">
-                  <Download className="w-4 h-4"/> Exporter PDF
-                </button>
+                <>
+                  <button 
+                    onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700"
+                    disabled={exportingType !== null}
+                  >
+                    {exportingType ? <Loader2 className="w-4 h-4 animate-spin"/> : <Download className="w-4 h-4"/>}
+                    Exporter / Partager
+                  </button>
+                  {isExportMenuOpen && (
+                    <div className="absolute top-full right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 p-2 z-50">
+                      <button onClick={() => handleExport('pdf')} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-red-500" /> Télécharger PDF
+                      </button>
+                      <button onClick={() => handleExport('word')} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-blue-500" /> Télécharger Word
+                      </button>
+                      <div className="border-t my-1" />
+                      <button onClick={handleSendToSlack} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <span className="text-[#4A154B] font-bold">#</span> Partager sur Slack
+                      </button>
+                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Notion sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <span className="font-bold">N</span> Ajouter à Notion
+                      </button>
+                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Jira sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                        <span className="font-bold text-blue-600">J</span> Créer ticket Jira
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -821,9 +1093,15 @@ export default function MeetingPage() {
 
                       if (filtered.length === 0) return <p className="text-center text-gray-400 py-10">Aucun résultat.</p>;
 
-                      return filtered.map((segment) => (
-                        <div 
-                          key={segment.id} 
+                      const totalPages = Math.ceil(filtered.length / segmentsPerPage);
+                      const paginatedSegments = filtered.slice((currentPage - 1) * segmentsPerPage, currentPage * segmentsPerPage);
+                      
+                      const teamUsers = meeting.team?.users || [];
+                      const uniqueSpeakers = Array.from(new Set(meeting.recording.segments.map(s => s.speaker)));
+
+                      const mappedSegments = paginatedSegments.map((segment) => (
+                            <div 
+                              key={segment.id} 
                           className={`group flex gap-3 p-3 rounded-xl transition border ${
                             transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase())
                               ? 'bg-blue-50 border-blue-200'
@@ -845,6 +1123,7 @@ export default function MeetingPage() {
                                     <div className="flex items-center gap-1">
                                         <input 
                                             type="text" 
+                                            list="team-members"
                                             className="border border-blue-300 rounded px-2 py-0.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none w-32"
                                             value={newSpeakerName}
                                             onChange={(e) => setNewSpeakerName(e.target.value)}
@@ -905,13 +1184,57 @@ export default function MeetingPage() {
                                     </div>
                                 </div>
                             ) : (
-                                <p className="text-sm text-gray-800 leading-relaxed">
-                                  {highlightText(segment.text, transcriptionSearch)}
-                                </p>
+                                <div>
+                                  <p className="text-sm text-gray-800 leading-relaxed">
+                                    {highlightText(segment.text, transcriptionSearch)}
+                                  </p>
+                                  {segment.editedBy && (
+                                    <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
+                                      <Edit2 className="w-3 h-3"/> (Modifié par {segment.editedBy})
+                                    </p>
+                                  )}
+                                </div>
                             )}
                           </div>
                         </div>
                       ));
+
+                      return (
+                        <>
+                          <datalist id="team-members">
+                            {teamUsers.map(u => (
+                              <option key={u.id} value={u.name} />
+                            ))}
+                            {uniqueSpeakers.map(s => (
+                              <option key={s} value={s} />
+                            ))}
+                          </datalist>
+
+                          {mappedSegments}
+                          
+                          {totalPages > 1 && (
+                            <div className="flex items-center justify-between border-t pt-4 mt-6">
+                              <button 
+                                disabled={currentPage === 1}
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                className="px-4 py-2 text-sm text-gray-700 bg-white border rounded-lg disabled:opacity-50 hover:bg-gray-50 transition"
+                              >
+                                Précédent
+                              </button>
+                              <span className="text-sm text-gray-500 font-medium">
+                                Page {currentPage} sur {totalPages}
+                              </span>
+                              <button 
+                                disabled={currentPage === totalPages}
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                className="px-4 py-2 text-sm text-gray-700 bg-white border rounded-lg disabled:opacity-50 hover:bg-gray-50 transition"
+                              >
+                                Suivant
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
                     })()
                   )}
                 </div>
@@ -968,18 +1291,56 @@ export default function MeetingPage() {
                       placeholder="Tapez vos idées, décisions ou points d'action..."
                       className="w-full min-h-[140px] rounded-3xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
                     />
-                    <div className="mt-4 flex flex-wrap gap-3 justify-end">
-                      <button
-                        onClick={() => setNoteDraft('')}
-                        className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
-                      >Annuler</button>
-                      <button
-                        onClick={handleCreateNote}
-                        disabled={isSavingNote || !noteDraft.trim()}
-                        className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        Enregistrer la note
-                      </button>
+
+                    {createNoteFiles.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {createNoteFiles.map((file, idx) => (
+                          <div key={idx} className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold px-3 py-1.5 shadow-sm">
+                            <span className="truncate max-w-[180px]">{file.name}</span>
+                            <span className="text-[10px] text-blue-500">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
+                            <button
+                              type="button"
+                              onClick={() => setCreateNoteFiles((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-blue-500 hover:text-blue-700 transition"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <label className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 cursor-pointer shadow-sm transition">
+                          <Paperclip className="w-4 h-4 text-gray-500" />
+                          <span>Joindre des fichiers</span>
+                          <input
+                            type="file"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              if (e.target.files) {
+                                setCreateNoteFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          onClick={() => { setNoteDraft(''); setCreateNoteFiles([]); }}
+                          className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
+                        >Annuler</button>
+                        <button
+                          onClick={handleCreateNote}
+                          disabled={isSavingNote || (!noteDraft.trim() && createNoteFiles.length === 0)}
+                          className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Enregistrer la note
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1024,22 +1385,117 @@ export default function MeetingPage() {
                                 onChange={(e) => setEditingNoteContent(e.target.value)}
                                 className="w-full min-h-[120px] rounded-3xl border border-gray-200 bg-white p-4 text-sm text-gray-900 shadow-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
                               />
-                              <div className="flex flex-wrap gap-3 justify-end">
-                                <button
-                                  onClick={() => setEditingNoteId(null)}
-                                  className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
-                                >Annuler</button>
-                                <button
-                                  onClick={() => handleSaveNote(note.id)}
-                                  disabled={isSavingNote || !editingNoteContent.trim()}
-                                  className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  Enregistrer
-                                </button>
+
+                              {note.files && note.files.length > 0 && (
+                                <div className="space-y-2">
+                                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Fichiers joints actuels ({note.files.length}) :</p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {note.files.map((file) => (
+                                      <div key={file.id} className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-2.5 shadow-xs">
+                                        <span className="text-xs font-medium text-gray-700 truncate max-w-[200px]">{file.originalName}</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteNoteFile(note.id, file.id)}
+                                          className="p-1 hover:bg-red-50 rounded text-red-500 hover:text-red-700 transition"
+                                          title="Supprimer ce fichier"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {editingNoteFiles.length > 0 && (
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  {editingNoteFiles.map((file, idx) => (
+                                    <div key={idx} className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold px-3 py-1.5 shadow-sm">
+                                      <span className="truncate max-w-[180px]">{file.name}</span>
+                                      <span className="text-[10px] text-blue-500">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingNoteFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                        className="text-blue-500 hover:text-blue-700 transition"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
+                                <div>
+                                  <label className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 cursor-pointer shadow-sm transition">
+                                    <Paperclip className="w-4 h-4 text-gray-500" />
+                                    <span>Ajouter des fichiers</span>
+                                    <input
+                                      type="file"
+                                      multiple
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        if (e.target.files) {
+                                          setEditingNoteFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+                                        }
+                                      }}
+                                    />
+                                  </label>
+                                </div>
+
+                                <div className="flex flex-wrap gap-3">
+                                  <button
+                                    onClick={() => { setEditingNoteId(null); setEditingNoteFiles([]); }}
+                                    className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition"
+                                  >Annuler</button>
+                                  <button
+                                    onClick={() => handleSaveNote(note.id)}
+                                    disabled={isSavingNote || (!editingNoteContent.trim() && (note.files || []).length === 0 && editingNoteFiles.length === 0)}
+                                    className="rounded-full bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition disabled:cursor-not-allowed disabled:opacity-60"
+                                  >
+                                    Enregistrer
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           ) : (
-                            <p className="mt-4 whitespace-pre-line text-gray-800 leading-7">{note.content}</p>
+                            <>
+                              <p className="mt-4 whitespace-pre-line text-gray-800 leading-7">{note.content}</p>
+                              
+                              {note.files && note.files.length > 0 && (
+                                <div className="mt-4 border-t border-gray-200 pt-3">
+                                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Pièces jointes ({note.files.length})</p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {note.files.map((file) => (
+                                      <div key={file.id} className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-3 shadow-xs hover:border-blue-300 transition duration-200">
+                                        <div className="flex items-center gap-3 overflow-hidden">
+                                          <div className="p-2 bg-blue-50 rounded-lg text-blue-600 flex-shrink-0">
+                                            {getFileIcon(file.mimeType)}
+                                          </div>
+                                          <div className="overflow-hidden">
+                                            <p className="text-sm font-semibold text-gray-800 truncate" title={file.originalName}>
+                                              {file.originalName}
+                                            </p>
+                                            <p className="text-xs text-gray-400">
+                                              {(file.size / 1024 / 1024).toFixed(2)} MB
+                                            </p>
+                                          </div>
+                                        </div>
+                                        <a
+                                          href={`http://localhost:3000/files/notes/${file.filename}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-blue-600 transition"
+                                          title="Télécharger / Ouvrir"
+                                        >
+                                          <Download className="w-4 h-4" />
+                                        </a>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                       ))}

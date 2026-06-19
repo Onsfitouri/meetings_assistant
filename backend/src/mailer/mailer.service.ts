@@ -141,4 +141,62 @@ export class MailerService {
       this.logger.error(`Failed to send email to ${user.email}: ${error.message}`);
     }
   }
+
+  async sendMeetingReminder(user: User, meeting: Meeting) {
+    const frontendUrl = this.configService.get('FRONTEND_URL', 'http://localhost:3001');
+    const meetingLink = `${frontendUrl}/meeting/${meeting.id}`;
+
+    const html = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 16px;">
+        <div style="text-align: center; margin-bottom: 24px;">
+           <h1 style="color: #0f172a; margin: 0; font-size: 20px; font-weight: 800;">Rappel : Votre Réunion commence bientôt !</h1>
+           <p style="color: #64748b; font-size: 14px; margin-top: 4px;">Votre réunion commence dans 30 minutes.</p>
+         </div>
+
+        <div style="background: #f1f5f9; padding: 24px; border-radius: 12px; margin-bottom: 24px;">
+          <h2 style="color: #6366f1; margin: 0 0 8px; font-size: 18px;">${meeting.title}</h2>
+          <p style="color: #475569; font-size: 14px; margin: 0 0 16px;">Organisée par <strong>${meeting.organizer?.name || 'Un membre de votre équipe'}</strong></p>
+          
+          <div style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
+             <p style="margin: 0; font-size: 14px; color: #1e293b;">
+                <strong>Date & Heure :</strong> ${
+                  meeting.startTime 
+                    ? new Date(meeting.startTime).toLocaleString('fr-FR', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      }) 
+                    : 'Non spécifiée'
+                }<br>
+                <strong>Plateforme :</strong> ${meeting.platform.toUpperCase()}
+              </p>
+          </div>
+
+          <div style="text-align: center; margin-top: 24px;">
+            <a href="${meetingLink}" style="background: #6366f1; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px;">
+              Rejoindre la réunion
+            </a>
+          </div>
+        </div>
+
+        <p style="color: #64748b; font-size: 13px; text-align: center; margin: 0;">
+          Cette réunion sera automatiquement enregistrée et analysée par l'IA pour vous fournir un compte-rendu détaillé.
+        </p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.configService.get('MAIL_FROM', '"OnsFitouri" <fitourions@gmail.com>'),
+        to: user.email,
+        subject: `Rappel : ${meeting.title} commence dans 30 minutes`,
+        html,
+      });
+      this.logger.log(`Meeting reminder sent to ${user.email}`);
+    } catch (error) {
+      this.logger.error(`Failed to send meeting reminder to ${user.email}: ${error.message}`);
+    }
+  }
 }

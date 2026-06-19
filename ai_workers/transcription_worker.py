@@ -86,7 +86,8 @@ def convert_audio_for_mistral(input_path: str, output_path: str):
         "-vn",
         "-ac", "1",
         "-ar", "16000",
-        "-ab", "64k", # Bitrate réduit pour fichiers volumineux (vocal suffisant en 64k)
+        "-ab", "128k", # Bitrate réduit pour fichiers volumineux
+        "-af", "afftdn=nf=-25", # Filtre de réduction de bruit (Audio Fast Fourier Transform Denoise)
         "-f", "mp3",
         "-y", output_path
     ]

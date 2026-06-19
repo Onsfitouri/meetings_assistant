@@ -8,6 +8,8 @@ import { TranscriptSegment } from './transcript-segment.entity';
 import { Meeting, MeetingStatus } from '../meetings/meeting.entity';
 import { User } from '../users/user.entity';
 import { UserRole } from '../users/role.enum';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/notification.entity';
 
 @Injectable()
 export class RecordingsService {
@@ -30,6 +32,8 @@ export class RecordingsService {
 
         @InjectQueue('vectorize')
         private vectorizeQueue: Queue,
+
+        private notificationsService: NotificationsService,
     ) { }
 
     async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string, meetingId?: string): Promise<Recording> {
@@ -209,6 +213,7 @@ export class RecordingsService {
                 await this.vectorizeQueue.add('vectorize', { 
                     recordingId: id, 
                     segments: allSegmentsToVectorize,
+                    chatHistory: recordingWithMeeting.meeting?.chatHistory || '',
                     ...meetingMetadata
                 });
                 this.logger.log(`Recording ${id} queued for vectorization (RAG) with ${allSegmentsToVectorize.length} total segments (Audio: ${mappedAudioSegments.length}, Chat: ${chatSegments.length}).`);
@@ -323,6 +328,46 @@ export class RecordingsService {
             });
 
             this.logger.log(`Meeting ${recording.meeting.id} status updated to PROCESSED`);
+
+            // 📬 Créer les notifications meeting_transcribed
+            const meeting = await meetingRepo.findOne({
+                where: { id: recording.meeting.id },
+                relations: ['organizer', 'participants'],
+            });
+
+            if (meeting) {
+                const recipientIds = new Set<string>();
+
+                // Ajouter l'organisateur
+                if (meeting.organizer) {
+                    recipientIds.add(meeting.organizer.id);
+                }
+
+                // Ajouter les participants
+                if (meeting.participants && meeting.participants.length > 0) {
+                    meeting.participants.forEach((p) => recipientIds.add(p.id));
+                }
+
+                // Créer une notification pour chaque destinataire
+                for (const userId of recipientIds) {
+                    try {
+                        await this.notificationsService.create(userId, {
+                            title: `Transcription disponible : ${meeting.title}`,
+                            message: `La transcription et l'analyse IA de la réunion "${meeting.title}" sont maintenant disponibles.`,
+                            type: NotificationType.MEETING_TRANSCRIBED,
+                            link: `/meeting/${meeting.id}`,
+                        });
+                    } catch (error) {
+                        this.logger.error(
+                            `Failed to create meeting_transcribed notification for user ${userId}: ${error.message}`,
+                        );
+                    }
+                }
+
+                this.logger.log(
+                    `✅ Created meeting_transcribed notifications for ${recipientIds.size} recipients`,
+                );
+            }
         }
     }
 
@@ -346,6 +391,9 @@ export class RecordingsService {
 
         // 1. Mise à jour du segment
         segment.text = text;
+        if (user) {
+            segment.editedBy = user.name || user.email || 'Utilisateur inconnu';
+        }
         await this.segmentRepository.save(segment);
 
         // 2. Synchronisation de la transcription globale de la Recording

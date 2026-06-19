@@ -5,10 +5,13 @@ import { Repository, In, MoreThanOrEqual, Between } from 'typeorm';
 import { Meeting, MeetingStatus, PlatformType } from './meeting.entity';
 import { User } from '../users/user.entity'; 
 import { UserRole } from '../users/role.enum';
+import { Tag } from '../tags/tag.entity';
 import { MailerService } from '../mailer/mailer.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { RecordingStatus } from '../recordings/recording.entity';
 import { UsersService } from '../users/users.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/notification.entity';
 
 @Injectable()
 export class MeetingsService {
@@ -19,17 +22,25 @@ export class MeetingsService {
         private mailerService: MailerService,
         private recordingsService: RecordingsService,
         private usersService: UsersService,
+        private notificationsService: NotificationsService,
     ) { }
 
     // --- Méthodes pour le Controller (API Frontend) ---
 
-    async create(user: User, data: Partial<Meeting> & { participantIds?: string[] }): Promise<Meeting> {
-        const { participantIds, ...meetingData } = data;
+    async create(user: User, data: Partial<Meeting> & { participantIds?: string[], tagIds?: string[] }): Promise<Meeting> {
+        const { participantIds, tagIds, ...meetingData } = data;
         
         let participants: User[] = [];
         if (participantIds && participantIds.length > 0) {
             participants = await this.meetingRepository.manager.getRepository(User).find({
                 where: { id: In(participantIds) }
+            });
+        }
+
+        let tags: Tag[] = [];
+        if (tagIds && tagIds.length > 0) {
+            tags = await this.meetingRepository.manager.getRepository(Tag).find({
+                where: { id: In(tagIds) }
             });
         }
 
@@ -40,16 +51,28 @@ export class MeetingsService {
             ...meetingData,
             organizer: user,
             team: user.team,
-            participants: participants
+            participants: participants,
+            tags: tags
         });
 
         const savedMeeting = await this.meetingRepository.save(meeting);
 
-        // Envoyer les invitations par email
+        // Envoyer les invitations par email et créer les notifications
         if (participants.length > 0) {
             participants.forEach(participant => {
+                // Email d'invitation
                 this.mailerService.sendMeetingInvitation(participant, savedMeeting).catch(err => {
                     console.error(`Failed to send meeting invitation to ${participant.email}:`, err);
+                });
+
+                // Créer une notification meeting_scheduled
+                this.notificationsService.create(participant.id, {
+                    title: `Nouvelle réunion programmée : ${savedMeeting.title}`,
+                    message: `Vous avez été invité à rejoindre la réunion "${savedMeeting.title}" organisée par ${savedMeeting.organizer?.name || 'un membre de votre équipe'}.`,
+                    type: NotificationType.MEETING_SCHEDULED,
+                    link: `/meeting/${savedMeeting.id}`,
+                }).catch(err => {
+                    console.error(`Failed to create notification for ${participant.id}:`, err);
                 });
             });
         }
@@ -57,20 +80,27 @@ export class MeetingsService {
         return savedMeeting;
     }
 
-    async update(id: string, user: User, data: Partial<Meeting> & { participantIds?: string[] }): Promise<Meeting> {
+    async update(id: string, user: User, data: Partial<Meeting> & { participantIds?: string[], tagIds?: string[] }): Promise<Meeting> {
         const meeting = await this.findOne(id, user);
 
         if (user.role !== UserRole.ADMIN && meeting.organizer?.id !== user.id) {
             throw new ForbiddenException("Vous n'avez pas les droits pour modifier cette réunion");
         }
 
-        const { participantIds, ...meetingData } = data;
+        const { participantIds, tagIds, ...meetingData } = data;
 
         if (participantIds) {
             const participants = await this.meetingRepository.manager.getRepository(User).find({
                 where: { id: In(participantIds) }
             });
             meeting.participants = participants;
+        }
+
+        if (tagIds) {
+            const tags = await this.meetingRepository.manager.getRepository(Tag).find({
+                where: { id: In(tagIds) }
+            });
+            meeting.tags = tags;
         }
 
         Object.assign(meeting, meetingData);
@@ -387,7 +417,7 @@ export class MeetingsService {
         // Si Admin : voit tout
         if (user.role === UserRole.ADMIN) {
             return this.meetingRepository.find({ 
-                relations: ['team', 'organizer', 'recording', 'participants'] 
+                relations: ['team', 'organizer', 'recording', 'participants', 'tags'] 
             });
         }
 
@@ -398,14 +428,14 @@ export class MeetingsService {
                 { participants: { id: user.id } },
                 { organizer: { id: user.id } }
             ],
-            relations: ['team', 'organizer', 'recording', 'participants'],
+            relations: ['team', 'organizer', 'recording', 'participants', 'tags'],
         });
     }
 
     async findOne(id: string, user: User): Promise<Meeting> {
         const meeting = await this.meetingRepository.findOne({
             where: { id },
-            relations: ['team', 'organizer', 'recording', 'recording.segments', 'participants'],
+            relations: ['team', 'organizer', 'recording', 'recording.segments', 'participants', 'tags'],
             order: {
                 recording: {
                     segments: {

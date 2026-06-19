@@ -3,6 +3,7 @@ import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateCol
 import { Team } from '../teams/team.entity';
 import { User } from '../users/user.entity';
 import { Recording } from '../recordings/recording.entity';
+import { Tag } from '../tags/tag.entity';
 
 export enum MeetingStatus {
   SCHEDULED = 'scheduled',   // Planifiée
@@ -48,6 +49,15 @@ export class Meeting {
     inverseJoinColumn: { name: 'user_id', referencedColumnName: 'id' }
   })
   participants: User[];
+
+  // Tags associés à la réunion
+  @ManyToMany(() => Tag, tag => tag.meetings, { eager: true })
+  @JoinTable({
+    name: 'meeting_tags',
+    joinColumn: { name: 'meeting_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'tag_id', referencedColumnName: 'id' }
+  })
+  tags: Tag[];
 
   // Lien vers l'enregistrement (1 Meeting = 1 Recording Jitsi)
   // Nullable car la réunion peut être créée avant que l'enregistrement ne soit prêt
@@ -102,4 +112,8 @@ export class Meeting {
   // Indique si la transcription Teams a déjà été récupérée depuis Graph
   @Column({ default: false })
   teamsTranscriptFetched: boolean;
+
+  // Indique si le rappel par email à T-30 minutes a été envoyé aux participants
+  @Column({ default: false })
+  reminder30MinSent: boolean;
 }

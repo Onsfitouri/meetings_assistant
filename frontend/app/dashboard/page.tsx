@@ -219,7 +219,7 @@ export default function DashboardPage() {
           </div>
           <div className="space-y-3">
             {meetings.length === 0 && <p className="text-gray-400 text-center py-4">Aucune réunion</p>}
-            {meetings.slice(0, 15).map((meeting) => (
+            {meetings.slice(0, 5).map((meeting) => (
               <Link 
                 key={meeting.id} 
                 href={`/meeting/${meeting.id}`}

@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import CreateMeetingModal from '@/components/CreateMeetingModal';
-import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X } from 'lucide-react';
+import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X, Tag as TagIcon } from 'lucide-react';
 
 interface Meeting {
   id: string;
@@ -19,6 +19,11 @@ interface Meeting {
     duration: number;
     speakers: string; // JSON string
   } | null;
+  tags?: {
+    id: string;
+    name: string;
+    color: string;
+  }[];
 }
 
 export default function MeetingsLibraryPage() {
@@ -41,6 +46,12 @@ export default function MeetingsLibraryPage() {
   const [dateFilter, setDateFilter] = useState('all');
   const [durationFilter, setDurationFilter] = useState('all');
   const [participantsFilter, setParticipantsFilter] = useState('all');
+  const [tagFilter, setTagFilter] = useState('all');
+  const [allTags, setAllTags] = useState<{id: string, name: string, color: string}[]>([]);
+
+  useEffect(() => {
+    api.get('/tags').then(res => setAllTags(res.data)).catch(console.error);
+  }, []);
 
   const parsedDateQuery = useMemo(() => {
     if (!dateQuery) return null;
@@ -153,6 +164,11 @@ export default function MeetingsLibraryPage() {
           advancedMatch = advancedMatch && count > 5;
         }
       }
+
+      // Tag Filter
+      if (tagFilter !== 'all') {
+        advancedMatch = advancedMatch && (m.tags?.some(t => t.id === tagFilter) ?? false);
+      }
     }
 
     return tabMatch && searchMatch && advancedMatch;
@@ -221,7 +237,7 @@ export default function MeetingsLibraryPage() {
       {/* Advanced Filters Dropdown */}
       {isAdvancedFiltersOpen && (
         <div className="mb-6 p-5 bg-white rounded-xl shadow-sm border border-gray-200 animate-in fade-in slide-in-from-top-2">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             {/* Date Filter */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
@@ -260,10 +276,25 @@ export default function MeetingsLibraryPage() {
                 onChange={(e) => setParticipantsFilter(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               >
-                <option value="all">Tous</option>
-                <option value="small">Petit groupe (1-2)</option>
-                <option value="medium">Équipe (3-5)</option>
-                <option value="large">Grand groupe (&gt; 5)</option>
+                <option value="all">Tous les nombres</option>
+                <option value="small">1 - 2 personnes</option>
+                <option value="medium">3 - 5 personnes</option>
+                <option value="large">Plus de 5 personnes</option>
+              </select>
+            </div>
+
+            {/* Tag Filter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Tag (Contexte)</label>
+              <select 
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              >
+                <option value="all">Tous les tags</option>
+                {allTags.map(tag => (
+                  <option key={tag.id} value={tag.id}>{tag.name}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -274,6 +305,7 @@ export default function MeetingsLibraryPage() {
                 setDateFilter('all');
                 setDurationFilter('all');
                 setParticipantsFilter('all');
+                setTagFilter('all');
               }}
               className="text-sm text-gray-500 hover:text-red-500 transition"
             >
@@ -348,8 +380,18 @@ export default function MeetingsLibraryPage() {
                     </span>
                   </div>
                   <p className="text-sm text-gray-500 mt-1">
-                    {meeting.team?.name || 'Aucune équipe assignée'}
+                    Équipe : <span className="font-medium text-gray-700">{meeting.team?.name || 'Aucune'}</span>
                   </p>
+                  {meeting.tags && meeting.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {meeting.tags.map(tag => (
+                        <span key={tag.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
+                          <TagIcon className="w-2.5 h-2.5" />
+                          {tag.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Partie Droite : Métadonnées & Action */}

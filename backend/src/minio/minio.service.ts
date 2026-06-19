@@ -19,19 +19,60 @@ export class MinioService {
   }
 
   /**
-   * Génère une URL signée valide pendant 4 heures
+   * Génère une URL signée valide pendant la durée spécifiée.
+   * @param objectName  Nom de l'objet dans le bucket
+   * @param bucket      Bucket cible (par défaut : recordings)
+   * @param expiry      Durée de validité en secondes (par défaut : 4 h)
    */
-  async getPresignedUrl(objectName: string): Promise<string> {
-    // On utilise directement await (Promise) sans callback
+  async getPresignedUrl(
+    objectName: string,
+    bucket?: string,
+    expiry = 14400,
+  ): Promise<string> {
+    const targetBucket = bucket || this.bucketName;
     const url = await this.minioClient.presignedGetObject(
-      this.bucketName,
+      targetBucket,
       objectName,
-      14400 // Expiration en secondes
+      expiry,
     );
 
-    // Remplacement pour le navigateur
+    // Remplacement pour le navigateur (dev local)
     return url.replace('jitsi-pfe-minio-1', 'localhost');
-}
+  }
+
+  /**
+   * Upload un fichier (buffer) dans le bucket spécifié.
+   */
+  async uploadFile(
+    objectName: string,
+    buffer: Buffer,
+    mimeType: string,
+    bucket?: string,
+  ): Promise<void> {
+    const targetBucket = bucket || this.bucketName;
+    await this.ensureBucket(targetBucket);
+    await this.minioClient.putObject(targetBucket, objectName, buffer, buffer.length, {
+      'Content-Type': mimeType,
+    });
+  }
+
+  /**
+   * Supprime un objet du bucket spécifié.
+   */
+  async deleteFile(objectName: string, bucket?: string): Promise<void> {
+    const targetBucket = bucket || this.bucketName;
+    await this.minioClient.removeObject(targetBucket, objectName);
+  }
+
+  /**
+   * Crée le bucket s'il n'existe pas encore.
+   */
+  private async ensureBucket(bucket: string): Promise<void> {
+    const exists = await this.minioClient.bucketExists(bucket);
+    if (!exists) {
+      await this.minioClient.makeBucket(bucket);
+    }
+  }
 
   /**
    * Extrait le nom du fichier (objectName) depuis une URL MinIO complète
@@ -40,13 +81,9 @@ export class MinioService {
   extractObjectNameFromUrl(minioUrl: string): string {
     try {
       const url = new URL(minioUrl);
-      // Supprime le premier slash et le nom du bucket s'il est dans le path
-      // Format typique: /recordings/nomfichier.mp4
       const pathParts = url.pathname.split('/');
-      // On retourne la dernière partie (le nom du fichier)
       return pathParts[pathParts.length - 1];
     } catch (e) {
-      // Si l'URL est malformée ou déjà juste le nom
       return minioUrl.replace(/^.*\/recordings\//, '');
     }
   }

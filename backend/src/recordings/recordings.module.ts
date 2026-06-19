@@ -6,6 +6,7 @@ import { RecordingsService } from './recordings.service';
 import { Recording } from './recording.entity';
 import { TranscriptSegment } from './transcript-segment.entity';
 import { MinioService } from '../minio/minio.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { MinioService } from '../minio/minio.service';
     BullModule.registerQueue({ name: 'summary' }),
     BullModule.registerQueue({ name: 'semantic' }),
     BullModule.registerQueue({ name: 'vectorize' }),
+    NotificationsModule,
   ],
   controllers: [RecordingsController],
   providers: [RecordingsService, MinioService],
