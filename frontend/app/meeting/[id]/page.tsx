@@ -799,6 +799,7 @@ export default function MeetingPage() {
                     setChatMessages(prev => {
                       const updated = [...prev, newMsg];
                       chatMessagesRef.current = updated;
+                      api.patch(`/meetings/${meeting.id}/chat`, { chatHistory: updated }).catch(err => console.error("Erreur save chat:", err));
                       return updated;
                     });
                   });
@@ -809,6 +810,7 @@ export default function MeetingPage() {
                     setChatMessages(prev => {
                       const updated = [...prev, newMsg];
                       chatMessagesRef.current = updated;
+                      api.patch(`/meetings/${meeting.id}/chat`, { chatHistory: updated }).catch(err => console.error("Erreur save chat:", err));
                       return updated;
                     });
                   });
@@ -1242,14 +1244,24 @@ export default function MeetingPage() {
 
               {activeTab === 'chat' && (
                 <div className="space-y-4 max-w-4xl mx-auto">
-                  {(!meeting.chatHistory || meeting.chatHistory === '[]') ? (
-                    <p className="text-center text-gray-400 py-10">Aucun message n'a été échangé dans le chat pendant cette réunion.</p>
-                  ) : (
-                    <div className="flex flex-col gap-4">
-                      {(() => {
-                        try {
-                          const parsedChat = typeof meeting.chatHistory === 'string' ? JSON.parse(meeting.chatHistory) : meeting.chatHistory;
-                          return (parsedChat as any[]).map((msg, idx) => {
+                  {(() => {
+                    let displayedChat: any[] = [];
+                    try {
+                      if (meeting.chatHistory && meeting.chatHistory !== '[]') {
+                        displayedChat = typeof meeting.chatHistory === 'string' ? JSON.parse(meeting.chatHistory) : meeting.chatHistory;
+                      }
+                    } catch (e) {}
+                    
+                    // Prioritize live chatMessages if they exist (during active meeting)
+                    const finalChat = chatMessages.length > 0 ? chatMessages : displayedChat;
+
+                    if (finalChat.length === 0) {
+                      return <p className="text-center text-gray-400 py-10">Aucun message n'a été échangé dans le chat pendant cette réunion.</p>;
+                    }
+
+                    return (
+                      <div className="flex flex-col gap-4">
+                        {finalChat.map((msg, idx) => {
                             const isMe = msg.speaker === user?.name || msg.speaker === 'Moi';
                             return (
                               <div key={idx} className={`flex gap-3 ${isMe ? 'flex-row-reverse' : ''}`}>
@@ -1264,13 +1276,10 @@ export default function MeetingPage() {
                                 </div>
                               </div>
                             );
-                          });
-                        } catch (e) {
-                          return <p className="text-center text-red-400 py-10">Erreur lors de la lecture du chat.</p>;
-                        }
-                      })()}
-                    </div>
-                  )}
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

@@ -118,8 +118,20 @@ def extract_filters(question: str) -> dict:
 # --- Fonctions de traitement ---
 
 def extract_text_from_url(url: str) -> str:
-    """Télécharge une URL et extrait le texte si c'est un PDF, DOCX ou TXT."""
+    """Télécharge une URL et extrait le texte si c'est un PDF, DOCX, TXT ou lien Google Docs."""
     try:
+        # Transformation des URLs Google Docs/Drive
+        if 'docs.google.com/document/d/' in url:
+            match = re.search(r'/d/([a-zA-Z0-9-_]+)', url)
+            if match:
+                doc_id = match.group(1)
+                url = f"https://docs.google.com/document/d/{doc_id}/export?format=txt"
+        elif 'drive.google.com/file/d/' in url:
+            match = re.search(r'/d/([a-zA-Z0-9-_]+)', url)
+            if match:
+                doc_id = match.group(1)
+                url = f"https://drive.google.com/uc?export=download&id={doc_id}"
+
         resp = requests.get(url, timeout=15)
         if resp.status_code != 200:
             return ""
@@ -171,10 +183,16 @@ def extract_chat_documents(chat_history_json: str, recording_id: str, meeting_ti
         urls = url_pattern.findall(text)
         
         for url in urls:
-            # On ne traite que les URLs qui pointent vers des documents reconnus
+            # On ne traite que les URLs qui pointent vers des documents reconnus ou des Google Docs/Drive
             url_lower = url.lower().rstrip('.,;)')
-            if not any(url_lower.endswith(ext) for ext in doc_extensions):
+            
+            is_valid_ext = any(url_lower.endswith(ext) for ext in doc_extensions)
+            is_google_doc = 'docs.google.com/document/d/' in url_lower
+            is_google_drive = 'drive.google.com/file/d/' in url_lower
+            
+            if not (is_valid_ext or is_google_doc or is_google_drive):
                 continue
+                
             if url in seen_urls:
                 continue
             seen_urls.add(url)
@@ -196,7 +214,13 @@ def extract_chat_documents(chat_history_json: str, recording_id: str, meeting_ti
                     chunks.append(chunk)
             
             sender = msg.get('displayName') or msg.get('nick', 'Participant')
-            filename = url.split('/')[-1]
+            
+            if is_google_doc:
+                filename = "Google_Doc"
+            elif is_google_drive:
+                filename = "Google_Drive_File"
+            else:
+                filename = url.split('/')[-1]
             
             for idx, chunk in enumerate(chunks):
                 doc = Document(
