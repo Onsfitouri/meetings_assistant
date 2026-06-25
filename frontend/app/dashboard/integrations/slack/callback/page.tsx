@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { Loader2 } from 'lucide-react';
 
-export default function SlackCallbackPage() {
+function SlackCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState('Traitement de la connexion Slack...');
@@ -75,5 +75,23 @@ export default function SlackCallbackPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function SlackCallbackPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-[50vh] flex flex-col items-center justify-center p-8">
+        <div className="bg-white p-8 rounded-xl shadow-sm border border-gray-200 max-w-md w-full text-center">
+          <h1 className="text-xl font-bold mb-4">Intégration Slack</h1>
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+            <p className="text-gray-600">Traitement de la connexion Slack...</p>
+          </div>
+        </div>
+      </div>
+    }>
+      <SlackCallbackContent />
+    </Suspense>
   );
 }
