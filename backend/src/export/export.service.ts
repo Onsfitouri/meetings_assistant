@@ -42,25 +42,71 @@ export class ExportService {
         doc.on('end', () => resolve(Buffer.concat(chunks)));
         doc.on('error', err => reject(err));
         
+        // Parse summary if it's JSON
+        let parsedSummary: any = null;
+        try {
+          if (meeting.recording?.summary) {
+            parsedSummary = JSON.parse(meeting.recording.summary);
+          }
+        } catch (e) {}
+
+        const brandColor = '#FFD166';
+        const darkColor = '#111111';
+
         // Header
-        doc.fontSize(22).fillColor('#2b3a42').text('Compte Rendu de Réunion', { align: 'center' });
+        doc.fontSize(22).fillColor(darkColor).text('Compte Rendu de Réunion', { align: 'center' });
         doc.moveDown();
         
         // Info
-        doc.fontSize(16).fillColor('black').text(`Titre : ${meeting.title}`);
-        doc.fontSize(12).text(`Date : ${new Date(meeting.startTime || meeting.createdAt).toLocaleDateString()}`);
+        doc.fontSize(16).fillColor(brandColor).text(`Titre : ${meeting.title}`);
+        doc.fontSize(12).fillColor(darkColor).text(`Date : ${new Date(meeting.startTime || meeting.createdAt).toLocaleDateString()}`);
         doc.moveDown(2);
         
-        // Summary
-        doc.fontSize(14).fillColor('#2b3a42').text('Résumé');
-        doc.moveDown(0.5);
-        doc.fontSize(12).fillColor('black').text(meeting.recording?.summary || 'Aucun résumé disponible.');
-        doc.moveDown(2);
-        
-        // Actions
-        doc.fontSize(14).fillColor('#2b3a42').text('Actions');
-        doc.moveDown(0.5);
-        doc.fontSize(12).fillColor('black').text('• Tâche 1\n• Tâche 2');
+        if (parsedSummary) {
+          // Résumé
+          if (parsedSummary.summary) {
+            doc.fontSize(14).fillColor(brandColor).text('Résumé');
+            doc.moveDown(0.5);
+            doc.fontSize(12).fillColor(darkColor).text(parsedSummary.summary);
+            doc.moveDown(1.5);
+          }
+
+          // Points clés
+          if (parsedSummary.key_points && parsedSummary.key_points.length > 0) {
+            doc.fontSize(14).fillColor(brandColor).text('Points Clés');
+            doc.moveDown(0.5);
+            parsedSummary.key_points.forEach((kp: string) => {
+              doc.fontSize(12).fillColor(darkColor).text(`• ${kp}`);
+            });
+            doc.moveDown(1.5);
+          }
+
+          // Décisions
+          if (parsedSummary.decisions && parsedSummary.decisions.length > 0) {
+            doc.fontSize(14).fillColor(brandColor).text('Décisions');
+            doc.moveDown(0.5);
+            parsedSummary.decisions.forEach((dec: string) => {
+              doc.fontSize(12).fillColor(darkColor).text(`• ${dec}`);
+            });
+            doc.moveDown(1.5);
+          }
+
+          // Actions
+          if (parsedSummary.action_items && parsedSummary.action_items.length > 0) {
+            doc.fontSize(14).fillColor(brandColor).text('Actions');
+            doc.moveDown(0.5);
+            parsedSummary.action_items.forEach((item: any) => {
+              doc.fontSize(12).fillColor(darkColor).text(`• [${item.assignee}] ${item.task} (Délai: ${item.deadline})`);
+            });
+            doc.moveDown(1.5);
+          }
+        } else {
+          // Fallback if not JSON
+          doc.fontSize(14).fillColor(brandColor).text('Résumé');
+          doc.moveDown(0.5);
+          doc.fontSize(12).fillColor(darkColor).text(meeting.recording?.summary || 'Aucun résumé disponible.');
+          doc.moveDown(2);
+        }
         
         doc.end();
       } catch (e) {
@@ -76,32 +122,63 @@ export class ExportService {
       throw new NotFoundException('Meeting not found');
     }
 
+    let parsedSummary: any = null;
+    try {
+      if (meeting.recording?.summary) {
+        parsedSummary = JSON.parse(meeting.recording.summary);
+      }
+    } catch (e) {}
+
+    const children: any[] = [
+      new Paragraph({
+        text: "Compte Rendu de Réunion",
+        heading: HeadingLevel.HEADING_1,
+        alignment: AlignmentType.CENTER,
+      }),
+      new Paragraph({
+        text: `Titre : ${meeting.title}`,
+        heading: HeadingLevel.HEADING_2,
+      }),
+      new Paragraph({
+        text: `Date : ${new Date(meeting.startTime || meeting.createdAt).toLocaleDateString()}`,
+        spacing: { after: 400 },
+      }),
+    ];
+
+    if (parsedSummary) {
+      if (parsedSummary.summary) {
+        children.push(new Paragraph({ text: "Résumé", heading: HeadingLevel.HEADING_3 }));
+        children.push(new Paragraph({ text: parsedSummary.summary, spacing: { after: 200 } }));
+      }
+      if (parsedSummary.key_points && parsedSummary.key_points.length > 0) {
+        children.push(new Paragraph({ text: "Points Clés", heading: HeadingLevel.HEADING_3 }));
+        parsedSummary.key_points.forEach((kp: string) => {
+          children.push(new Paragraph({ text: `• ${kp}` }));
+        });
+        children.push(new Paragraph({ text: "", spacing: { after: 200 } })); // Spacer
+      }
+      if (parsedSummary.decisions && parsedSummary.decisions.length > 0) {
+        children.push(new Paragraph({ text: "Décisions", heading: HeadingLevel.HEADING_3 }));
+        parsedSummary.decisions.forEach((dec: string) => {
+          children.push(new Paragraph({ text: `• ${dec}` }));
+        });
+        children.push(new Paragraph({ text: "", spacing: { after: 200 } }));
+      }
+      if (parsedSummary.action_items && parsedSummary.action_items.length > 0) {
+        children.push(new Paragraph({ text: "Actions", heading: HeadingLevel.HEADING_3 }));
+        parsedSummary.action_items.forEach((item: any) => {
+          children.push(new Paragraph({ text: `• [${item.assignee}] ${item.task} (Délai: ${item.deadline})` }));
+        });
+      }
+    } else {
+      children.push(new Paragraph({ text: "Résumé", heading: HeadingLevel.HEADING_3 }));
+      children.push(new Paragraph({ text: meeting.recording?.summary || 'Aucun résumé disponible.' }));
+    }
+
     const doc = new Document({
       sections: [{
         properties: {},
-        children: [
-          new Paragraph({
-            text: "Compte Rendu de Réunion",
-            heading: HeadingLevel.HEADING_1,
-            alignment: AlignmentType.CENTER,
-          }),
-          new Paragraph({
-            text: `Titre : ${meeting.title}`,
-            heading: HeadingLevel.HEADING_2,
-          }),
-          new Paragraph({
-            text: `Date : ${new Date(meeting.startTime || meeting.createdAt).toLocaleDateString()}`,
-            spacing: { after: 400 },
-          }),
-          new Paragraph({
-            text: "Résumé",
-            heading: HeadingLevel.HEADING_3,
-          }),
-          new Paragraph({
-            text: meeting.recording?.summary || 'Aucun résumé disponible.',
-            spacing: { after: 400 },
-          }),
-        ],
+        children: children,
       }],
     });
 
@@ -117,24 +194,33 @@ export class ExportService {
       throw new NotFoundException('Slack integration not configured');
     }
 
-    if (integration.accessToken === 'xoxp-mock-token-12345') {
-      this.logger.log('Mock Slack token detected. Simulating successful message delivery to channel ' + channelId);
-      // Wait for 1 second to simulate network latency
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      return;
-    }
-
     const slack = new WebClient(integration.accessToken);
 
-    const message = `
-*Compte Rendu de Réunion: ${meeting.title}*
-*Date:* ${new Date(meeting.startTime || meeting.createdAt).toLocaleDateString()}
+    let parsedSummary: any = null;
+    try {
+      if (meeting.recording?.summary) {
+        parsedSummary = JSON.parse(meeting.recording.summary);
+      }
+    } catch (e) {}
 
-*Résumé:*
-${meeting.recording?.summary || 'Aucun résumé'}
+    let message = `*Compte Rendu de Réunion: ${meeting.title}*\n*Date:* ${new Date(meeting.startTime || meeting.createdAt).toLocaleDateString()}\n\n`;
 
-*Consultez le compte rendu complet sur l\'application.*
-    `;
+    if (parsedSummary) {
+      if (parsedSummary.summary) {
+        message += `*Résumé:*\n${parsedSummary.summary}\n\n`;
+      }
+      if (parsedSummary.action_items && parsedSummary.action_items.length > 0) {
+        message += `*Actions:*\n`;
+        parsedSummary.action_items.forEach((item: any) => {
+          message += `• [${item.assignee}] ${item.task} (Délai: ${item.deadline})\n`;
+        });
+        message += `\n`;
+      }
+    } else {
+      message += `*Résumé:*\n${meeting.recording?.summary || 'Aucun résumé'}\n\n`;
+    }
+
+    message += `*Consultez le compte rendu complet sur l'application.*`;
 
     try {
       await slack.chat.postMessage({

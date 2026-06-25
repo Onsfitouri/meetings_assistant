@@ -24,14 +24,15 @@ export default function IntegrationsPage() {
     }
   };
 
-  const handleMockSlackConnect = async () => {
-    try {
-      await api.post('/integrations/mock-slack');
-      toast.success('Connecté', 'L\'intégration Slack a été configurée avec succès (Mock).');
-      fetchStatus();
-    } catch (e) {
-      toast.error('Erreur', 'Impossible de se connecter à Slack.');
+  const handleSlackConnect = () => {
+    const clientId = process.env.NEXT_PUBLIC_SLACK_CLIENT_ID;
+    if (!clientId) {
+      toast.error('Erreur', 'SLACK_CLIENT_ID manquant dans la configuration.');
+      return;
     }
+    const redirectUri = encodeURIComponent(`${window.location.origin}/dashboard/integrations/slack/callback`);
+    const scope = encodeURIComponent('chat:write');
+    window.location.href = `https://slack.com/oauth/v2/authorize?client_id=${clientId}&scope=${scope}&redirect_uri=${redirectUri}`;
   };
 
   const handleDisconnect = async (provider: string) => {
@@ -72,7 +73,7 @@ export default function IntegrationsPage() {
               </button>
             ) : (
               <button 
-                onClick={handleMockSlackConnect}
+                onClick={handleSlackConnect}
                 className="px-4 py-2 text-sm font-medium text-white bg-[#4A154B] rounded-md hover:bg-[#3b113c]"
               >
                 Connecter à Slack

@@ -25,17 +25,49 @@ export class IntegrationsController {
     return { success: true };
   }
 
-  // Mock endpoint for testing since no OAuth app is configured yet
-  @Post('mock-slack')
-  async mockSlackConnection(@Req() req: any) {
+  @Post('slack/exchange')
+  async exchangeSlackCode(@Req() req: any, @Body('code') code: string) {
     const userId = req.user.id;
-    await this.integrationsService.saveIntegration(
-      userId,
-      IntegrationProvider.SLACK,
-      'xoxp-mock-token-12345',
-      undefined,
-      { workspace: 'Mock Workspace' }
-    );
-    return { success: true };
+    
+    if (!code) {
+      throw new BadRequestException("Code d'autorisation manquant.");
+    }
+
+    const clientId = process.env.SLACK_CLIENT_ID;
+    const clientSecret = process.env.SLACK_CLIENT_SECRET;
+
+    if (!clientId || !clientSecret) {
+      throw new BadRequestException("Configuration Slack serveur manquante.");
+    }
+
+    try {
+      const { WebClient } = require('@slack/web-api');
+      const slack = new WebClient();
+      
+      const response = await slack.oauth.v2.access({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code: code,
+      });
+
+      if (!response.ok || !response.access_token) {
+        throw new BadRequestException("Échec de l'authentification Slack.");
+      }
+
+      const teamName = response.team?.name || 'Slack Workspace';
+
+      await this.integrationsService.saveIntegration(
+        userId,
+        IntegrationProvider.SLACK,
+        response.access_token,
+        undefined, // pas de refresh token obligatoire pour les bot tokens standards
+        { workspace: teamName, botUserId: response.bot_user_id }
+      );
+
+      return { success: true, workspace: teamName };
+    } catch (error: any) {
+      console.error('Slack OAuth Error:', error.data || error.message);
+      throw new BadRequestException("Impossible d'échanger le code avec Slack.");
+    }
   }
 }
