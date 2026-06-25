@@ -836,6 +836,53 @@ export default function MeetingPage() {
           </div>
         )}
 
+        {/* Écran Zoom — Réunion en cours */}
+        {(meeting.status === 'in_progress' && meeting.platform === 'zoom') && !meeting.recording && (
+          <div className="mb-8 bg-white rounded-3xl p-8 shadow-sm border border-slate-200 max-w-3xl mx-auto">
+            <div className="flex items-center gap-4 mb-6">
+              <div className="p-3 bg-blue-50 rounded-2xl">
+                <svg className="w-8 h-8 text-blue-500" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M24 12c0 6.627-5.373 12-12 12S0 18.627 0 12 5.373 0 12 0s12 5.373 12 12zm-6.465-4.5H6.75A2.25 2.25 0 0 0 4.5 9.75v5.25a2.25 2.25 0 0 0 2.25 2.25h10.785a2.25 2.25 0 0 0 2.25-2.25V9.75a2.25 2.25 0 0 0-2.25-2.25zm2.715 7.5l-3.75-2.25v-1.5l3.75-2.25v6z"/>
+                </svg>
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Réunion Zoom en cours</h2>
+                <p className="text-sm text-slate-500 mt-0.5">Rejoignez l&apos;appel via l&apos;application Zoom</p>
+              </div>
+            </div>
+
+            {meeting.jitsiRoomUrl && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  <input
+                    readOnly
+                    value={meeting.jitsiRoomUrl}
+                    className="flex-1 text-xs text-blue-600 bg-transparent outline-none truncate"
+                  />
+                  <button
+                    onClick={() => { navigator.clipboard.writeText(meeting.jitsiRoomUrl); toast.success('Copié !', 'Lien Zoom copié dans le presse-papiers.'); }}
+                    className="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg font-medium transition"
+                  >
+                    Copier
+                  </button>
+                </div>
+                <a
+                  href={meeting.jitsiRoomUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 bg-blue-500 hover:bg-blue-600 text-white font-semibold px-6 py-3 rounded-2xl text-sm shadow-sm transition"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Rejoindre l&apos;appel Zoom maintenant
+                </a>
+                <p className="text-xs text-slate-400 text-center">
+                  L&apos;enregistrement local sera automatiquement détecté par le Watcher à la fin de la réunion.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Écran d'attente pour réunion Teams en cours */}
         {(meeting.status === 'in_progress' && meeting.platform === 'teams') && !meeting.recording && (
           <div className="mb-8 bg-white rounded-3xl p-8 shadow-sm border border-slate-200 max-w-3xl mx-auto">

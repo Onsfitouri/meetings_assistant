@@ -20,3 +20,4 @@ numpy
 PyMuPDF
 python-docx
 pdfminer.six
+watchdog
