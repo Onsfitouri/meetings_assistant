@@ -73,9 +73,12 @@ export class Meeting {
   @Column({ type: 'enum', enum: MeetingStatus, default: MeetingStatus.SCHEDULED })
   status: MeetingStatus;
 
+  @Column({ nullable: true })
+  zoomMeetingId: string;
+
   @Column({ type: 'enum', enum: PlatformType, default: PlatformType.JITSI })
   platform: PlatformType;
-
+  
   @Column({ nullable: true })
   jitsiRoomName: string;
 
