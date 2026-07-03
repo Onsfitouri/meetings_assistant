@@ -2,7 +2,7 @@ import { Controller, Post, Headers, UnauthorizedException, BadRequestException, 
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { MeetingsService } from '../meetings/meetings.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { UsersService } from '../users/users.service';
@@ -168,7 +168,7 @@ export class ZoomController {
     let meeting = await this.meetingRepository.findOne({
       where: {
         platform: PlatformType.ZOOM,
-        status: MeetingStatus.IN_PROGRESS,
+        status: In([MeetingStatus.IN_PROGRESS, MeetingStatus.SCHEDULED]),
       },
       order: { createdAt: 'DESC' },
       relations: ['recording'],
@@ -196,11 +196,50 @@ export class ZoomController {
     // At this point meeting is always defined (either reused or newly created)
     const resolvedMeeting = meeting!;
 
+    // Si on a reçu du texte de chat depuis Zoom
+    if (body.chat_text && body.chat_text.trim().length > 0) {
+      try {
+        const chatHistoryArray: { speaker: string; text: string }[] = [];
+        const lines = body.chat_text.split('\n');
+        let currentSpeaker = 'Inconnu';
+        let currentText = '';
+        
+        for (const line of lines) {
+          // Format classique Zoom: "14:55:03  From John Doe to Everyone:"
+          const match = line.match(/\d{2}:\d{2}:\d{2}\s+From\s+(.+?)\s+to/i);
+          if (match) {
+            if (currentText.trim()) {
+              chatHistoryArray.push({ speaker: currentSpeaker, text: currentText.trim() });
+            }
+            currentSpeaker = match[1].trim();
+            currentText = '';
+          } else {
+            currentText += line + '\n';
+          }
+        }
+        if (currentText.trim()) {
+          chatHistoryArray.push({ speaker: currentSpeaker, text: currentText.trim() });
+        }
+
+        if (chatHistoryArray.length > 0) {
+          resolvedMeeting.chatHistory = JSON.stringify(chatHistoryArray);
+          await this.meetingRepository.save(resolvedMeeting);
+          console.log(`[Zoom Watcher] Historique de chat sauvé (${chatHistoryArray.length} messages)`);
+        }
+      } catch (e) {
+        console.error('[Zoom Watcher] Erreur lors du parsing du chat:', e);
+      }
+    }
+
     const extension = file.originalname.split('.').pop() || 'm4a';
     const objectName = `zoom_${resolvedMeeting.id}.${extension}`;
+    
+    let mimeType = file.mimetype;
+    if (extension === 'mp4') mimeType = 'video/mp4';
+    else if (extension === 'm4a') mimeType = 'audio/mp4';
 
     try {
-      await this.minioClient.putObject('recordings', objectName, file.buffer, file.size, { 'Content-Type': file.mimetype });
+      await this.minioClient.putObject('recordings', objectName, file.buffer, file.size, { 'Content-Type': mimeType });
     } catch (error) {
       console.error('MinIO Upload Error (Zoom Watcher):', error);
       throw new BadRequestException("Erreur lors de l'upload sur MinIO");
