@@ -688,10 +688,14 @@ export default function MeetingPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b pb-6 gap-4">
               <div>
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                  meeting.platform === 'jitsi' ? 'bg-purple-100 text-purple-800' : 'bg-indigo-100 text-indigo-800'
+                  meeting.platform === 'jitsi' ? 'bg-purple-100 text-purple-800'
+                  : meeting.platform === 'zoom' ? 'bg-blue-100 text-blue-800'
+                  : 'bg-indigo-100 text-indigo-800'
                 }`}>
                   <Video className="w-3.5 h-3.5" />
-                  {meeting.platform === 'jitsi' ? 'Visioconférence Jitsi (Interne)' : 'Microsoft Teams / Outlook'}
+                  {meeting.platform === 'jitsi' ? 'Visioconférence Jitsi (Interne)'
+                    : meeting.platform === 'zoom' ? 'Réunion Zoom'
+                    : 'Microsoft Teams / Outlook'}
                 </span>
                 <h2 className="text-2xl font-bold text-slate-900 mt-3">{meeting.title}</h2>
                 <p className="text-sm text-slate-500 mt-1">Organisée par <strong>{meeting.organizer?.name || 'Un membre de votre équipe'}</strong></p>
@@ -756,6 +760,21 @@ export default function MeetingPage() {
                   <Play className="w-4 h-4 fill-current" />
                   Démarrer la réunion Jitsi
                 </button>
+              ) : meeting.platform === 'zoom' ? (
+                <>
+                  {meeting.jitsiRoomUrl && (
+                    <a
+                      href={meeting.jitsiRoomUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-500 hover:bg-blue-600 text-white font-semibold px-6 py-3 rounded-full shadow-sm transition"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      Rejoindre l&apos;appel Zoom
+                    </a>
+                  )}
+                  <span className="text-xs text-slate-400">L&apos;enregistrement sera traité automatiquement après la réunion.</span>
+                </>
               ) : (
                 <>
                   {meeting.jitsiRoomUrl && (

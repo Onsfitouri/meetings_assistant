@@ -63,6 +63,7 @@ export default function CalendarPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [dbUser, setDbUser] = useState<any>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncingZoom, setIsSyncingZoom] = useState(false);
 
   const fetchMeetings = () => {
     setIsLoading(true);
@@ -107,7 +108,9 @@ export default function CalendarPage() {
 
   const handleMeetingCreated = (meeting: any) => {
     setIsModalOpen(false);
-    toast.success('Réunion créée', 'La réunion a été enregistrée avec succès.');
+    if (meeting?.id) {
+      toast.success('Réunion créée', 'La réunion a été enregistrée avec succès.');
+    }
     fetchMeetings();
   };
 
@@ -125,6 +128,25 @@ export default function CalendarPage() {
     }
   };
 
+  const handleSyncZoomCalendar = async () => {
+    setIsSyncingZoom(true);
+    try {
+      const res = await api.post('/integrations/zoom/sync');
+      const { created, updated, totalFetched } = res.data;
+      toast.success(
+        'Synchronisation terminée',
+        `${created} réunion(s) importée(s), ${updated} réunion(s) mise(s) à jour (${totalFetched} réunions trouvées sur Zoom).`
+      );
+      fetchMeetings();
+    } catch (e: any) {
+      console.error(e);
+      const msg = e?.response?.data?.message || "Impossible de récupérer vos réunions depuis Zoom.";
+      toast.error('Erreur de synchro', msg);
+    } finally {
+      setIsSyncingZoom(false);
+    }
+  };
+
   const handleConnectOutlook = () => {
     if (user?.id) {
       window.location.href = `http://localhost:3000/auth/microsoft-calendar?userId=${user.id}`;
@@ -132,6 +154,8 @@ export default function CalendarPage() {
       toast.error('Erreur', 'Utilisateur non connecté.');
     }
   };
+
+
 
   const openDateMeetings = (date: Date) => {
     const year = date.getFullYear();
@@ -349,6 +373,30 @@ export default function CalendarPage() {
                 Microsoft Teams connecté ✅
               </p>
             )}
+          </div>
+
+          <div className="rounded-[32px] bg-gradient-to-br from-sky-950 to-blue-900 p-6 text-white shadow-sm border border-blue-900/30">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm uppercase tracking-[0.2em] text-sky-200">Intégration agenda</p>
+                <h2 className="mt-3 text-2xl font-semibold text-sky-200">Zoom Calendar</h2>
+              </div>
+              <CalendarDays className="h-10 w-10 rounded-2xl bg-white/10 p-2 text-sky-200" />
+            </div>
+            <p className="mt-4 text-sm leading-6 text-slate-300">
+              Notre plateforme est connectée à Zoom (S2S). Vous pouvez synchroniser les réunions Zoom directement dans votre calendrier.
+            </p>
+            <button 
+              onClick={handleSyncZoomCalendar}
+              disabled={isSyncingZoom}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 text-white px-4 py-3 text-sm font-semibold transition hover:bg-blue-700 disabled:opacity-50"
+            >
+              {isSyncingZoom ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              Synchroniser les réunions Zoom
+            </button>
+            <p className="mt-4 text-xs text-sky-300 font-semibold text-center">
+              Zoom connecté (S2S) ✅
+            </p>
           </div>
         </aside>
       </div>

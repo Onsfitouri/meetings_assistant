@@ -39,7 +39,15 @@ export default function MeetingsLibraryPage() {
   
   const handleMeetingCreated = (meeting: any) => {
     setIsModalOpen(false);
-    router.push(`/meeting/${meeting.id}`);
+    if (meeting?.id) {
+      router.push(`/meeting/${meeting.id}`);
+    } else {
+      setIsLoading(true);
+      api.get('/meetings')
+        .then(res => setMeetings(res.data))
+        .catch(err => console.error(err))
+        .finally(() => setIsLoading(false));
+    }
   };
 
   // Filtres avancés

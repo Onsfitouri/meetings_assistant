@@ -31,8 +31,8 @@ class ZoomHandler(FileSystemEventHandler):
         self.process_file(event.src_path)
 
     def process_file(self, file_path):
-        # On s'intéresse aux fichiers audio générés par Zoom (généralement audio_only.m4a)
-        if file_path.endswith(".m4a") and not file_path.endswith(".processed"):
+        # On s'intéresse aux fichiers vidéo complets (mp4) au lieu de l'audio seul (m4a) pour avoir le replay visuel !
+        if file_path.endswith(".mp4") and not file_path.endswith(".processed"):
             print(f"\n[DETECTED] Nouveau fichier d'enregistrement Zoom : {file_path}")
             
             # Zoom met un peu de temps à écrire/convertir le fichier. 
@@ -59,13 +59,27 @@ class ZoomHandler(FileSystemEventHandler):
             parent_dir = os.path.basename(os.path.dirname(file_path))
             title = f"Zoom: {parent_dir}"
             
+            # Chercher un fichier texte (chat) dans le même dossier
+            chat_content = ""
+            parent_folder = os.path.dirname(file_path)
+            for f_name in os.listdir(parent_folder):
+                if f_name.endswith(".txt") and ("chat" in f_name.lower()):
+                    chat_path = os.path.join(parent_folder, f_name)
+                    try:
+                        with open(chat_path, 'r', encoding='utf-8') as cf:
+                            chat_content = cf.read()
+                        print(f"📄 Fichier chat trouvé : {f_name} ({len(chat_content)} caractères)")
+                    except Exception as e:
+                        print(f"⚠️ Impossible de lire le fichier chat {f_name} : {e}")
+                    break
+
             try:
                 with open(file_path, 'rb') as f:
                     print(f"Envoi du fichier au backend BinitNS ({API_URL})...")
                     response = requests.post(
                         API_URL, 
                         headers={"x-zoom-secret": SECRET_KEY},
-                        data={"title": title},
+                        data={"title": title, "chat_text": chat_content},
                         files={"file": f}
                     )
                 

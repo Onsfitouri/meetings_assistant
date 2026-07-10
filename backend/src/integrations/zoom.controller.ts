@@ -1,12 +1,15 @@
 import { Controller, Post, Headers, UnauthorizedException, BadRequestException, UseInterceptors, UploadedFile, Body, UseGuards, Req } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In } from 'typeorm';
 import { MeetingsService } from '../meetings/meetings.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { UsersService } from '../users/users.service';
-import { MeetingStatus, PlatformType } from '../meetings/meeting.entity';
+import { Meeting, MeetingStatus, PlatformType } from '../meetings/meeting.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ZoomService } from './zoom.service';
+import { ZoomCalendarService } from './zoom-calendar.service';
 import * as Minio from 'minio';
 import * as crypto from 'crypto';
 
@@ -20,6 +23,9 @@ export class ZoomController {
     private recordingsService: RecordingsService,
     private usersService: UsersService,
     private zoomService: ZoomService,
+    private zoomCalendarService: ZoomCalendarService,
+    @InjectRepository(Meeting)
+    private meetingRepository: Repository<Meeting>,
   ) {
     this.minioClient = new Minio.Client({
       endPoint: this.configService.get('MINIO_ENDPOINT', 'localhost'),
@@ -70,6 +76,21 @@ export class ZoomController {
       const detail = e?.message || 'Erreur inconnue';
       console.error('Erreur Création Réunion Zoom:', detail);
       throw new BadRequestException(`Échec Zoom API — ${detail}`);
+    }
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('sync')
+  async syncZoomCalendar(@Req() req: any) {
+    try {
+      const result = await this.zoomCalendarService.syncMeetings(req.user);
+      return {
+        success: true,
+        ...result
+      };
+    } catch (e: any) {
+      console.error('Erreur Sync Zoom Calendar:', e.message);
+      throw new BadRequestException(`Échec de la synchronisation du calendrier Zoom — ${e.message}`);
     }
   }
 
@@ -137,19 +158,88 @@ export class ZoomController {
     if (allUsers.length === 0) {
       throw new BadRequestException('Aucun utilisateur dans la base pour créer la réunion.');
     }
-    const defaultUser = allUsers[0]; 
+    const defaultUser = allUsers[0];
 
     const title = body.title || 'Nouvelle Réunion Zoom (Auto)';
-    const meeting = await this.meetingsService.create(defaultUser, {
-      title,
-      status: MeetingStatus.IN_PROGRESS,
+
+    // Chercher une réunion Zoom en cours sans enregistrement existant pour éviter la double-création.
+    // On prend la plus récente créée dans les 6 dernières heures qui est encore en attente de l'audio.
+    const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    let meeting = await this.meetingRepository.findOne({
+      where: {
+        platform: PlatformType.ZOOM,
+        status: In([MeetingStatus.IN_PROGRESS, MeetingStatus.SCHEDULED]),
+      },
+      order: { createdAt: 'DESC' },
+      relations: ['recording'],
     });
 
+    // Réutiliser seulement si la réunion n'a pas encore d'enregistrement associé
+    // et a été créée récemment (dans les 6h)
+    const isReusable =
+      meeting &&
+      !meeting.recording &&
+      meeting.createdAt &&
+      new Date(meeting.createdAt) >= sixHoursAgo;
+
+    if (isReusable) {
+      console.log(`[Zoom Watcher] Réutilisation de la réunion existante: ${meeting!.id} (${meeting!.title})`);
+    } else {
+      console.log(`[Zoom Watcher] Aucune réunion Zoom en cours trouvée. Création d'une nouvelle réunion: "${title}"`);
+      meeting = await this.meetingsService.create(defaultUser, {
+        title,
+        status: MeetingStatus.IN_PROGRESS,
+        platform: PlatformType.ZOOM,
+      });
+    }
+
+    // At this point meeting is always defined (either reused or newly created)
+    const resolvedMeeting = meeting!;
+
+    // Si on a reçu du texte de chat depuis Zoom
+    if (body.chat_text && body.chat_text.trim().length > 0) {
+      try {
+        const chatHistoryArray: { speaker: string; text: string }[] = [];
+        const lines = body.chat_text.split('\n');
+        let currentSpeaker = 'Inconnu';
+        let currentText = '';
+        
+        for (const line of lines) {
+          // Format classique Zoom: "14:55:03  From John Doe to Everyone:"
+          const match = line.match(/\d{2}:\d{2}:\d{2}\s+From\s+(.+?)\s+to/i);
+          if (match) {
+            if (currentText.trim()) {
+              chatHistoryArray.push({ speaker: currentSpeaker, text: currentText.trim() });
+            }
+            currentSpeaker = match[1].trim();
+            currentText = '';
+          } else {
+            currentText += line + '\n';
+          }
+        }
+        if (currentText.trim()) {
+          chatHistoryArray.push({ speaker: currentSpeaker, text: currentText.trim() });
+        }
+
+        if (chatHistoryArray.length > 0) {
+          resolvedMeeting.chatHistory = JSON.stringify(chatHistoryArray);
+          await this.meetingRepository.save(resolvedMeeting);
+          console.log(`[Zoom Watcher] Historique de chat sauvé (${chatHistoryArray.length} messages)`);
+        }
+      } catch (e) {
+        console.error('[Zoom Watcher] Erreur lors du parsing du chat:', e);
+      }
+    }
+
     const extension = file.originalname.split('.').pop() || 'm4a';
-    const objectName = `zoom_${meeting.id}.${extension}`;
+    const objectName = `zoom_${resolvedMeeting.id}.${extension}`;
+    
+    let mimeType = file.mimetype;
+    if (extension === 'mp4') mimeType = 'video/mp4';
+    else if (extension === 'm4a') mimeType = 'audio/mp4';
 
     try {
-      await this.minioClient.putObject('recordings', objectName, file.buffer, file.size, { 'Content-Type': file.mimetype });
+      await this.minioClient.putObject('recordings', objectName, file.buffer, file.size, { 'Content-Type': mimeType });
     } catch (error) {
       console.error('MinIO Upload Error (Zoom Watcher):', error);
       throw new BadRequestException("Erreur lors de l'upload sur MinIO");
@@ -157,8 +247,8 @@ export class ZoomController {
 
     const minioUrl = `http://${this.configService.get('MINIO_ENDPOINT')}:${this.configService.get('MINIO_PORT')}/recordings/${objectName}`;
     
-    await this.recordingsService.createFromWebhook(meeting.id, minioUrl, objectName, meeting.id);
+    await this.recordingsService.createFromWebhook(resolvedMeeting.id, minioUrl, objectName, resolvedMeeting.id);
 
-    return { success: true, message: 'Fichier Zoom reçu et traitement démarré.', meetingId: meeting.id };
+    return { success: true, message: 'Fichier Zoom reçu et traitement démarré.', meetingId: resolvedMeeting.id };
   }
 }
