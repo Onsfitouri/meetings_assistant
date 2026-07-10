@@ -707,6 +707,295 @@ export class MeetingsService {
         };
     }
 
+    // ── ADMIN ANALYTICS ──────────────────────────────────────────────────────
+    async getAdminAnalytics(filters: {
+        teamId?: string;
+        platform?: string;
+        from?: string;
+        to?: string;
+    } = {}): Promise<any> {
+        const userRepo = this.meetingRepository.manager.getRepository(User);
+
+        // Plage de dates
+        const fromDate = filters.from ? new Date(filters.from) : new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+        const toDate = filters.to ? new Date(filters.to) : new Date();
+
+        // Requête de base filtrée
+        const baseQb = this.meetingRepository.createQueryBuilder('m')
+            .leftJoinAndSelect('m.team', 'team')
+            .leftJoinAndSelect('m.organizer', 'organizer')
+            .leftJoinAndSelect('m.participants', 'participants')
+            .leftJoinAndSelect('m.recording', 'recording')
+            .where('m.createdAt BETWEEN :from AND :to', { from: fromDate, to: toDate });
+
+        if (filters.teamId) baseQb.andWhere('team.id = :teamId', { teamId: filters.teamId });
+        if (filters.platform) baseQb.andWhere('m.platform = :platform', { platform: filters.platform });
+
+        const allMeetings = await baseQb.getMany();
+
+        // 1. KPI globaux
+        const totalMeetings = allMeetings.length;
+        const processedMeetings = allMeetings.filter(m => m.status === MeetingStatus.PROCESSED).length;
+        const cancelledMeetings = allMeetings.filter(m => m.status === MeetingStatus.CANCELLED).length;
+        const aiAnalysisRate = totalMeetings > 0 ? Math.round((processedMeetings / totalMeetings) * 100) : 0;
+
+        // Durée totale des enregistrements
+        let totalDurationSec = 0;
+        for (const m of allMeetings) {
+            if (m.recording?.duration) totalDurationSec += m.recording.duration;
+        }
+        const durationHours = Math.floor(totalDurationSec / 3600);
+        const durationMinutes = Math.floor((totalDurationSec % 3600) / 60);
+        const totalRecordingsDuration = `${durationHours}h ${durationMinutes.toString().padStart(2, '0')}m`;
+
+        // 2. Réunions par mois (12 derniers mois)
+        const monthlyMap = new Map<string, number>();
+        for (let i = 11; i >= 0; i--) {
+            const d = new Date();
+            d.setMonth(d.getMonth() - i);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            monthlyMap.set(key, 0);
+        }
+        for (const m of allMeetings) {
+            const d = new Date(m.createdAt);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            if (monthlyMap.has(key)) monthlyMap.set(key, (monthlyMap.get(key) || 0) + 1);
+        }
+        const meetingsByMonth = Array.from(monthlyMap.entries()).map(([month, count]) => ({ month, count }));
+
+        // 3. Réunions par plateforme
+        const platformMap = new Map<string, number>();
+        for (const m of allMeetings) {
+            const p = m.platform || 'other';
+            platformMap.set(p, (platformMap.get(p) || 0) + 1);
+        }
+        const meetingsByPlatform = Array.from(platformMap.entries()).map(([platform, count]) => ({ platform, count }));
+
+        // 4. Réunions par statut
+        const statusMap = new Map<string, number>();
+        for (const m of allMeetings) {
+            statusMap.set(m.status, (statusMap.get(m.status) || 0) + 1);
+        }
+        const meetingsByStatus = Array.from(statusMap.entries()).map(([status, count]) => ({ status, count }));
+
+        // 5. Top équipes par activité
+        const teamMap = new Map<string, { name: string; count: number }>();
+        for (const m of allMeetings) {
+            if (m.team) {
+                const existing = teamMap.get(m.team.id);
+                teamMap.set(m.team.id, { name: m.team.name, count: (existing?.count || 0) + 1 });
+            }
+        }
+        const topTeams = Array.from(teamMap.values())
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 10);
+
+        // 6. Top organisateurs (utilisateurs les plus actifs)
+        const organizerMap = new Map<string, { name: string; email: string; count: number }>();
+        for (const m of allMeetings) {
+            if (m.organizer) {
+                const existing = organizerMap.get(m.organizer.id);
+                organizerMap.set(m.organizer.id, {
+                    name: m.organizer.name,
+                    email: m.organizer.email,
+                    count: (existing?.count || 0) + 1
+                });
+            }
+        }
+        const topOrganizers = Array.from(organizerMap.values())
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5);
+
+        // 7. Historique d'accès par utilisateur (participants + organisateurs, par mois)
+        const userAccessMap = new Map<string, { name: string; accessCount: number; lastSeen: Date | null }>();
+        for (const m of allMeetings) {
+            const allParticipants = [
+                ...(m.participants || []),
+                ...(m.organizer ? [m.organizer] : [])
+            ];
+            for (const p of allParticipants) {
+                if (!p) continue;
+                const existing = userAccessMap.get(p.id);
+                const mDate = m.startTime ? new Date(m.startTime) : new Date(m.createdAt);
+                userAccessMap.set(p.id, {
+                    name: p.name,
+                    accessCount: (existing?.accessCount || 0) + 1,
+                    lastSeen: existing?.lastSeen && existing.lastSeen > mDate ? existing.lastSeen : mDate,
+                });
+            }
+        }
+        const userAccessHistory = Array.from(userAccessMap.values())
+            .sort((a, b) => b.accessCount - a.accessCount)
+            .slice(0, 20);
+
+        // 8. Nombre total d'utilisateurs actifs
+        const totalActiveUsers = await userRepo.count({ where: { isActive: true } });
+        const totalUsers = await userRepo.count();
+
+        // 9. Dernières réunions
+        const recentMeetings = allMeetings
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .slice(0, 5)
+            .map(m => ({
+                id: m.id,
+                title: m.title,
+                platform: m.platform,
+                status: m.status,
+                team: m.team?.name || '-',
+                organizer: m.organizer?.name || '-',
+                createdAt: m.createdAt,
+                startTime: m.startTime,
+            }));
+
+        return {
+            kpi: {
+                totalMeetings,
+                processedMeetings,
+                cancelledMeetings,
+                aiAnalysisRate,
+                totalRecordingsDuration,
+                totalActiveUsers,
+                totalUsers,
+            },
+            meetingsByMonth,
+            meetingsByPlatform,
+            meetingsByStatus,
+            topTeams,
+            topOrganizers,
+            userAccessHistory,
+            recentMeetings,
+        };
+    }
+
+    async generateAdminCsv(filters: {
+        teamId?: string;
+        platform?: string;
+        from?: string;
+        to?: string;
+    } = {}): Promise<string> {
+        const fromDate = filters.from ? new Date(filters.from) : new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+        const toDate = filters.to ? new Date(filters.to) : new Date();
+
+        const qb = this.meetingRepository.createQueryBuilder('m')
+            .leftJoinAndSelect('m.team', 'team')
+            .leftJoinAndSelect('m.organizer', 'organizer')
+            .leftJoinAndSelect('m.recording', 'recording')
+            .where('m.createdAt BETWEEN :from AND :to', { from: fromDate, to: toDate });
+
+        if (filters.teamId) qb.andWhere('team.id = :teamId', { teamId: filters.teamId });
+        if (filters.platform) qb.andWhere('m.platform = :platform', { platform: filters.platform });
+
+        const meetings = await qb.orderBy('m.createdAt', 'DESC').getMany();
+
+        const header = ['ID', 'Titre', 'Statut', 'Plateforme', 'Équipe', 'Organisateur', 'Date création', 'Date début', 'Date fin', 'Durée (s)', 'Analyse IA'];
+        const rows = meetings.map(m => [
+            m.id,
+            `"${(m.title || '').replace(/"/g, '""')}"`,
+            m.status,
+            m.platform,
+            m.team?.name || '',
+            m.organizer?.name || '',
+            m.createdAt ? new Date(m.createdAt).toISOString() : '',
+            m.startTime ? new Date(m.startTime).toISOString() : '',
+            m.endTime ? new Date(m.endTime).toISOString() : '',
+            m.recording?.duration?.toString() || '0',
+            m.status === MeetingStatus.PROCESSED ? 'Oui' : 'Non',
+        ]);
+
+        return [header.join(','), ...rows.map(r => r.join(','))].join('\n');
+    }
+
+    // ── USER ANALYTICS (front-office) ─────────────────────────────────────────
+    async getUserAnalytics(user: User): Promise<any> {
+        const now = new Date();
+        const startOf12MonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+
+        // Toutes les réunions de cet utilisateur (organisateur ou participant)
+        const allMeetings = await this.meetingRepository.createQueryBuilder('m')
+            .leftJoinAndSelect('m.team', 'team')
+            .leftJoinAndSelect('m.organizer', 'organizer')
+            .leftJoinAndSelect('m.participants', 'participants')
+            .leftJoinAndSelect('m.recording', 'recording')
+            .where('(m.organizer.id = :uid OR participants.id = :uid)', { uid: user.id })
+            .andWhere('m.createdAt >= :from', { from: startOf12MonthsAgo })
+            .getMany();
+
+        // KPIs personnels
+        const totalMeetings = allMeetings.length;
+        const organised = allMeetings.filter(m => m.organizer?.id === user.id).length;
+        const participated = totalMeetings - organised;
+        const analysed = allMeetings.filter(m => m.status === MeetingStatus.PROCESSED).length;
+
+        let totalDurationSec = 0;
+        for (const m of allMeetings) {
+            if (m.recording?.duration) totalDurationSec += m.recording.duration;
+        }
+        const durationHours = Math.floor(totalDurationSec / 3600);
+        const durationMinutes = Math.floor((totalDurationSec % 3600) / 60);
+
+        // Par mois (12 mois)
+        const monthlyMap = new Map<string, number>();
+        for (let i = 11; i >= 0; i--) {
+            const d = new Date();
+            d.setMonth(d.getMonth() - i);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            monthlyMap.set(key, 0);
+        }
+        for (const m of allMeetings) {
+            const d = new Date(m.createdAt);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            if (monthlyMap.has(key)) monthlyMap.set(key, (monthlyMap.get(key) || 0) + 1);
+        }
+        const meetingsByMonth = Array.from(monthlyMap.entries()).map(([month, count]) => ({ month, count }));
+
+        // Par plateforme
+        const platformMap = new Map<string, number>();
+        for (const m of allMeetings) {
+            const p = m.platform || 'other';
+            platformMap.set(p, (platformMap.get(p) || 0) + 1);
+        }
+        const meetingsByPlatform = Array.from(platformMap.entries()).map(([platform, count]) => ({ platform, count }));
+
+        // Collaborateurs fréquents
+        const collabMap = new Map<string, { name: string; count: number }>();
+        for (const m of allMeetings) {
+            const others = (m.participants || []).filter(p => p.id !== user.id);
+            if (m.organizer && m.organizer.id !== user.id) others.push(m.organizer);
+            for (const p of others) {
+                const ex = collabMap.get(p.id);
+                collabMap.set(p.id, { name: p.name, count: (ex?.count || 0) + 1 });
+            }
+        }
+        const topCollaborators = Array.from(collabMap.values()).sort((a, b) => b.count - a.count).slice(0, 5);
+
+        // Dernières réunions
+        const recentMeetings = allMeetings
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .slice(0, 5)
+            .map(m => ({
+                id: m.id,
+                title: m.title,
+                platform: m.platform,
+                status: m.status,
+                createdAt: m.createdAt,
+                startTime: m.startTime,
+            }));
+
+        return {
+            kpi: {
+                totalMeetings,
+                organised,
+                participated,
+                analysed,
+                totalDuration: `${durationHours}h ${durationMinutes.toString().padStart(2, '0')}m`,
+            },
+            meetingsByMonth,
+            meetingsByPlatform,
+            topCollaborators,
+            recentMeetings,
+        };
+    }
+
     async remove(id: string, user: User): Promise<void> {
         // Seul l'admin peut supprimer n'importe quelle réunion (ou l'organisateur)
         // Dans le cadre du backoffice admin, on vérifie surtout le rôle admin

@@ -121,6 +121,12 @@ export class UsersService {
     await this.userRepository.remove(user);
   }
 
+  async toggleActive(id: string): Promise<User> {
+    const user = await this.findById(id);
+    user.isActive = !user.isActive;
+    return this.userRepository.save(user);
+  }
+
   async verifySetupToken(token: string): Promise<User> {
     const user = await this.userRepository.findOne({
       where: { setupToken: token },

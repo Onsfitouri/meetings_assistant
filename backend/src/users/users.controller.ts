@@ -64,6 +64,13 @@ export class UsersController {
     return this.usersService.remove(id);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Patch(':id/toggle-active')
+  @Roles(UserRole.ADMIN)
+  toggleActive(@Param('id') id: string) {
+    return this.usersService.toggleActive(id);
+  }
+
   @Get('setup/:token')
   verifyToken(@Param('token') token: string) {
     return this.usersService.verifySetupToken(token);

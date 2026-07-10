@@ -1,7 +1,11 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException, NotFoundException, Delete ,Patch} from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException, NotFoundException, Delete, Patch, Query, Res, ForbiddenException } from '@nestjs/common';
+import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MeetingsService } from './meetings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { UserRole } from '../users/role.enum';
 import { Meeting, MeetingStatus } from './meeting.entity';
 import { RecordingsService } from '../recordings/recordings.service';
 import { NotesService } from '../notes/notes.service';
@@ -43,6 +47,46 @@ export class MeetingsController {
   @Get('dashboard/stats')
   async getDashboardStats(@Req() req: RequestWithUser) {
     return this.meetingsService.getDashboardStats(req.user);
+  }
+
+  // ── Analytics utilisateur (front-office) ──────────────────────────────────
+  @Get('analytics/me')
+  async getMyAnalytics(@Req() req: RequestWithUser) {
+    return this.meetingsService.getUserAnalytics(req.user);
+  }
+
+  // ── Analytics globaux (back-office admin) ─────────────────────────────────
+  @Get('admin/analytics')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  async getAdminAnalytics(
+    @Req() req: RequestWithUser,
+    @Query('teamId') teamId?: string,
+    @Query('platform') platform?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    if (req.user.role !== UserRole.ADMIN) throw new ForbiddenException();
+    return this.meetingsService.getAdminAnalytics({ teamId, platform, from, to });
+  }
+
+  @Get('admin/export-csv')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  async exportAdminCsv(
+    @Req() req: RequestWithUser,
+    @Res() res: Response,
+    @Query('teamId') teamId?: string,
+    @Query('platform') platform?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    if (req.user.role !== UserRole.ADMIN) throw new ForbiddenException();
+    const csv = await this.meetingsService.generateAdminCsv({ teamId, platform, from, to });
+    const filename = `reunions-${new Date().toISOString().split('T')[0]}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send('\uFEFF' + csv); // BOM UTF-8 pour Excel
   }
 
   @Get(':id')
