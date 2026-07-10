@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import api from '@/lib/api';
 import { UserRole } from '@/lib/types';
-import { Plus, Pencil, Trash2, X, User, Mail, Lock, Shield, Users, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, User, Mail, Lock, Shield, Users, Search, ToggleLeft, ToggleRight, Filter } from 'lucide-react';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface UserItem {
   id: string; name: string; email: string; role: UserRole;
+  isActive?: boolean;
   department?: { id: string; name: string };
   team?: { id: string; name: string };
 }
@@ -31,7 +32,6 @@ const inputStyle: React.CSSProperties = {
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserItem[]>([]);
-  const [filtered, setFiltered] = useState<UserItem[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Option[]>([]);
@@ -43,15 +43,20 @@ export default function AdminUsersPage() {
   const [formData, setFormData] = useState({ name:'', email:'', role: UserRole.EMPLOYEE, teamId:'' });
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<{ open: boolean; id: string; name: string }>({ open: false, id: '', name: '' });
+  const [filterRole, setFilterRole] = useState('');
+  const [filterTeam, setFilterTeam] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
   const toast = useToast();
 
   useEffect(() => { fetchUsers(); fetchOptions(); }, []);
-  useEffect(() => {
-    setFiltered(users.filter(u =>
-      u.name.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase())
-    ));
-  }, [search, users]);
+  const filtered = useMemo(() => users.filter(u => {
+    const q = search.toLowerCase();
+    const matchSearch = u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    const matchRole = !filterRole || u.role === filterRole;
+    const matchTeam = !filterTeam || u.team?.id === filterTeam;
+    const matchStatus = filterStatus === '' ? true : filterStatus === 'active' ? u.isActive !== false : u.isActive === false;
+    return matchSearch && matchRole && matchTeam && matchStatus;
+  }), [users, search, filterRole, filterTeam, filterStatus]);
 
   const fetchUsers = async () => {
     try { const r = await api.get('/users'); setUsers(r.data); } catch(e){console.error(e);}
@@ -108,6 +113,19 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleToggleActive = async (u: UserItem) => {
+    try {
+      const res = await api.patch(`/users/${u.id}/toggle-active`);
+      setUsers(prev => prev.map(x => x.id === u.id ? { ...x, isActive: res.data.isActive } : x));
+      toast.success(
+        res.data.isActive ? 'Compte activé' : 'Compte désactivé',
+        `"${u.name}" a été ${res.data.isActive ? 'activé' : 'désactivé'} avec succès.`
+      );
+    } catch {
+      toast.error('Erreur', 'Impossible de modifier le statut de cet utilisateur.');
+    }
+  };
+
   return (
     <>
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
@@ -139,7 +157,7 @@ export default function AdminUsersPage() {
               <div style={{ width:4, height:24, borderRadius:4, background:'linear-gradient(180deg,#6366f1,#8b5cf6)' }} />
               <h1 style={{ margin:0, fontSize:22, fontWeight:800, color:'#0f172a' }}>Gestion des Utilisateurs</h1>
             </div>
-            <p style={{ margin:'0 0 0 14px', fontSize:13, color:'#64748b' }}>{users.length} utilisateur{users.length!==1?'s':''} au total</p>
+            <p style={{ margin:'0 0 0 14px', fontSize:13, color:'#64748b' }}>{filtered.length} / {users.length} utilisateur{users.length!==1?'s':''}</p>
           </div>
           <button onClick={openCreate} style={{
             display:'flex', alignItems:'center', gap:7,
@@ -157,16 +175,40 @@ export default function AdminUsersPage() {
           </button>
         </div>
 
-        {/* Search */}
-        <div className="au" style={{ animationDelay:'0.06s', position:'relative', maxWidth:360, marginBottom:20 }}>
-          <Search size={15} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }} />
-          <input
-            className="inp"
-            placeholder="Rechercher un utilisateur…"
-            value={search}
-            onChange={e=>setSearch(e.target.value)}
-            style={{ ...inputStyle, paddingLeft:36 }}
-          />
+        {/* Search + Filters */}
+        <div className="au" style={{ animationDelay:'0.06s', display:'flex', gap:10, flexWrap:'wrap', alignItems:'center', marginBottom:20 }}>
+          <Filter size={15} color="#94a3b8" style={{ flexShrink: 0 }} />
+          <div style={{ position:'relative', minWidth: 240 }}>
+            <Search size={15} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#94a3b8', pointerEvents:'none' }} />
+            <input
+              className="inp"
+              placeholder="Rechercher un utilisateur…"
+              value={search}
+              onChange={e=>setSearch(e.target.value)}
+              style={{ ...inputStyle, paddingLeft:36 }}
+            />
+          </div>
+          <select value={filterRole} onChange={e=>setFilterRole(e.target.value)} style={{ ...inputStyle, width:'auto', appearance:'none', paddingRight:28, cursor:'pointer' }}>
+            <option value="">Tous les rôles</option>
+            <option value={UserRole.ADMIN}>Admin</option>
+            <option value={UserRole.TEAM_LEAD}>Team Lead</option>
+            <option value={UserRole.EMPLOYEE}>Employé</option>
+          </select>
+          <select value={filterTeam} onChange={e=>setFilterTeam(e.target.value)} style={{ ...inputStyle, width:'auto', appearance:'none', paddingRight:28, cursor:'pointer' }}>
+            <option value="">Toutes les équipes</option>
+            {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} style={{ ...inputStyle, width:'auto', appearance:'none', paddingRight:28, cursor:'pointer' }}>
+            <option value="">Tous statuts</option>
+            <option value="active">✅ Actifs</option>
+            <option value="inactive">🔴 Inactifs</option>
+          </select>
+          {(filterRole || filterTeam || filterStatus || search) && (
+            <button onClick={() => { setFilterRole(''); setFilterTeam(''); setFilterStatus(''); setSearch(''); }}
+              style={{ padding:'7px 12px', borderRadius:8, border:'1px solid #fecaca', background:'#fef2f2', color:'#dc2626', fontSize:12, fontWeight:600, cursor:'pointer' }}>
+              Réinitialiser
+            </button>
+          )}
         </div>
       </div>
 
@@ -178,8 +220,8 @@ export default function AdminUsersPage() {
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead>
               <tr style={{ background:'#f8fafc' }}>
-                {['Utilisateur','Email','Équipe / Département','Rôle','Actions'].map((h,i)=>(
-                  <th key={h} style={{ padding:'13px 20px', fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'0.06em', textAlign:i===4?'right':'left', borderBottom:'1px solid #f1f5f9' }}>{h}</th>
+                {['Utilisateur','Email','Équipe / Département','Rôle','Statut','Actions'].map((h,i)=>(
+                  <th key={h} style={{ padding:'13px 20px', fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'0.06em', textAlign:i===5?'right':'left', borderBottom:'1px solid #f1f5f9' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -211,6 +253,23 @@ export default function AdminUsersPage() {
                         {ROLE_LABELS[u.role] || u.role}
                       </span>
                     </td>
+                    <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
+                      <button
+                        onClick={() => handleToggleActive(u)}
+                        title={u.isActive !== false ? 'Désactiver le compte' : 'Activer le compte'}
+                        style={{
+                          border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center',
+                          gap: 6, padding: '4px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                          transition: 'all 0.15s',
+                          color: u.isActive !== false ? '#16a34a' : '#dc2626',
+                          background: u.isActive !== false ? '#f0fdf4' : '#fef2f2',
+                        }}
+                      >
+                        {u.isActive !== false
+                          ? <><ToggleRight size={16} /> Actif</>
+                          : <><ToggleLeft size={16} /> Inactif</>}
+                      </button>
+                    </td>
                     <td style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc', textAlign:'right' }}>
                       <button className="action-btn" onClick={()=>openEdit(u)} title="Modifier"
                         onMouseEnter={e=>(e.currentTarget.style.background='#eff6ff')}
@@ -229,7 +288,7 @@ export default function AdminUsersPage() {
                 );
               })}
               {filtered.length === 0 && (
-                <tr><td colSpan={5} style={{ padding:48, textAlign:'center', color:'#94a3b8', fontSize:13 }}>Aucun utilisateur trouvé.</td></tr>
+                <tr><td colSpan={6} style={{ padding:48, textAlign:'center', color:'#94a3b8', fontSize:13 }}>Aucun utilisateur trouvé.</td></tr>
               )}
             </tbody>
           </table>

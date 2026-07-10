@@ -5,11 +5,12 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Users, Building2, UsersRound,
-  Briefcase, Calendar, Settings, LogOut, ShieldCheck, ArrowLeft,
+  Briefcase, Calendar, Settings, LogOut, ShieldCheck, ArrowLeft, BarChart3,
 } from 'lucide-react';
 
 const navItems = [
   { label: 'Vue d\'ensemble',  href: '/admin',              icon: LayoutDashboard },
+  { label: 'Analytics globaux', href: '/admin/analytics',   icon: BarChart3 },
   { label: 'Utilisateurs',     href: '/admin/users',         icon: Users },
   { label: 'Départements',     href: '/admin/departments',   icon: Building2 },
   { label: 'Équipes',          href: '/admin/teams',         icon: UsersRound },

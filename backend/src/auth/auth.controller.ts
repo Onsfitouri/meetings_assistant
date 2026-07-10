@@ -44,7 +44,7 @@ export class AuthController {
   @UseGuards(AuthGuard('google'))
   async googleAuthRedirect(@Req() req: RequestWithUser, @Res() res: Response) {
     const { access_token } = req.user;
-    return res.redirect(`http://localhost:3001/auth/callback?token=${access_token}`);
+    return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3001'}/auth/callback?token=${access_token}`);
   }
 
   @Get('microsoft-calendar')

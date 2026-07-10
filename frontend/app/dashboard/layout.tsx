@@ -16,11 +16,13 @@ import {
   Bell,
   Puzzle,
   Video,
+  BarChart3,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const navItems = [
   { name: 'Tableau de bord', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
   { name: 'Assistant AI', href: '/dashboard/assistant', icon: Sparkles },
   { name: 'Réunions', href: '/dashboard/meetings', icon: Video },
   { name: 'Calendrier', href: '/dashboard/calendar', icon: Calendar },
