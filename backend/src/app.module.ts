@@ -22,6 +22,7 @@ import { MinioService } from './minio/minio.service';
 import { TagsModule } from './tags/tags.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { ExportModule } from './export/export.module';
+import { ActivityLogsModule } from './activity-logs/activity-logs.module';
 @Module({
   imports: [
     // Config globale
@@ -71,6 +72,7 @@ import { ExportModule } from './export/export.module';
     TagsModule,
     IntegrationsModule,
     ExportModule,
+    ActivityLogsModule,
   ],
   controllers: [AppController],
   providers: [AppService, MinioService],

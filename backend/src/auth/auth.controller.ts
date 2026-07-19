@@ -24,8 +24,10 @@ export class AuthController {
   }
 
   @Post('login')
-  login(@Body() body: { email: string; password: string }) {
-    return this.authService.login(body.email, body.password);
+  login(@Body() body: { email: string; password: string }, @Req() req: RequestWithUser) {
+    const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || '';
+    const ua = req.headers['user-agent'] || '';
+    return this.authService.login(body.email, body.password, ip, ua);
   }
 
   @Get('me')

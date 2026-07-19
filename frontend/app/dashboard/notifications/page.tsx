@@ -1,19 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, CheckCircle, Trash2, Calendar, Video, CheckSquare, FileText, Users } from 'lucide-react';
+import { Bell, CheckCircle, Trash2, Calendar, Video, CheckSquare, FileText, Users, Zap } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useNotificationsSSE, AppNotification as SSENotification } from '@/lib/useNotificationsSSE';
+import api from '@/lib/api';
 
-interface Notification {
-  id: string;
-  title: string;
-  message: string;
-  type: 'meeting_transcribed' | 'action_assigned' | 'meeting_scheduled' | 'note_shared' | 'team_member_joined' | 'meeting_reminder';
-  isRead: boolean;
-  link?: string;
-  createdAt: string;
-}
+type Notification = SSENotification;
+
 
 export default function NotificationsPage() {
   const { user, token } = useAuth();
@@ -22,25 +17,14 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [liveCount, setLiveCount] = useState(0); // nouvelles notifs arrivées en temps réel
 
-  // Récupérer les notifications
-  const fetchNotifications = async () => {
+  // Récupérer les notifications existantes au chargement
+  const fetchNotifications = useCallback(async () => {
     try {
       setLoading(true);
-      const authToken = localStorage.getItem('token');
-      const response = await fetch('http://localhost:3000/notifications', {
-        headers: {
-          'Authorization': `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch notifications');
-      }
-
-      const data = await response.json();
-      setNotifications(data);
+      const res = await api.get('/notifications');
+      setNotifications(res.data);
       setError(null);
     } catch (err) {
       console.error('Error fetching notifications:', err);
@@ -48,13 +32,23 @@ export default function NotificationsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchNotifications();
-    }
-  }, [isAuthenticated]);
+    if (isAuthenticated) fetchNotifications();
+  }, [isAuthenticated, fetchNotifications]);
+
+  // SSE : ajouter les nouvelles notifications en tête de liste en temps réel
+  const handleNewNotification = useCallback((notif: Notification) => {
+    setNotifications(prev => [notif, ...prev]);
+    setLiveCount(c => c + 1);
+  }, []);
+
+  useNotificationsSSE({
+    onNewNotification: handleNewNotification,
+    enabled: isAuthenticated,
+  });
+
 
   // Calculer les KPIs
   const unreadCount = notifications.filter((n) => !n.isRead).length;
@@ -68,26 +62,11 @@ export default function NotificationsPage() {
   // Marquer une notification comme lue et rediriger si nécessaire
   const handleNotificationClick = async (notification: Notification) => {
     try {
-      const authToken = localStorage.getItem('token');
-      await fetch(`http://localhost:3000/notifications/${notification.id}/read`, {
-        method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-      });
-
-      // Mettre à jour localement
+      await api.patch(`/notifications/${notification.id}/read`, {});
       setNotifications((prev) =>
-        prev.map((n) =>
-          n.id === notification.id ? { ...n, isRead: true } : n
-        )
+        prev.map((n) => n.id === notification.id ? { ...n, isRead: true } : n)
       );
-
-      // Rediriger si un lien existe (utiliser Next.js router au lieu de window.location.href)
-      if (notification.link) {
-        router.push(notification.link);
-      }
+      if (notification.link) router.push(notification.link);
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
@@ -96,19 +75,9 @@ export default function NotificationsPage() {
   // Marquer toutes les notifications comme lues
   const handleMarkAllAsRead = async () => {
     try {
-      const authToken = localStorage.getItem('token');
-      await fetch('http://localhost:3000/notifications/read-all', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-      });
-
-      // Mettre à jour localement
-      setNotifications((prev) =>
-        prev.map((n) => ({ ...n, isRead: true }))
-      );
+      await api.post('/notifications/read-all', {});
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setLiveCount(0);
     } catch (error) {
       console.error('Error marking all as read:', error);
     }
@@ -162,7 +131,15 @@ export default function NotificationsPage() {
     <div className="flex-1 flex flex-col">
       {/* Header */}
       <div className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8">
-        <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
+          {liveCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700">
+              <Zap size={11} />
+              {liveCount} nouvelle{liveCount > 1 ? 's' : ''} en direct
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Main Content */}

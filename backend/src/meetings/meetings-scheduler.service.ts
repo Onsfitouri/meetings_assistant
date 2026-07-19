@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import { Repository, Between } from 'typeorm';
 import { Meeting, MeetingStatus } from './meeting.entity';
 import { MailerService } from '../mailer/mailer.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -39,7 +39,7 @@ export class MeetingsSchedulerService {
         where: {
           status: MeetingStatus.SCHEDULED,
           reminder30MinSent: false,
-          startTime: MoreThanOrEqual(now) && LessThanOrEqual(in30Minutes),
+          startTime: Between(now, in30Minutes),
         },
         relations: ['participants', 'organizer'],
       });

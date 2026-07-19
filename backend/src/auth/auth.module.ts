@@ -7,10 +7,13 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { UsersModule } from '../users/users.module';
 import { GoogleStrategy } from './google.strategy';
+import { ActivityLogsModule } from '../activity-logs/activity-logs.module';
+import { BruteForceService } from './brute-force.service';
 
 @Module({
   imports: [
     UsersModule,
+    ActivityLogsModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -22,7 +25,7 @@ import { GoogleStrategy } from './google.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, GoogleStrategy],
+  providers: [AuthService, JwtStrategy, GoogleStrategy, BruteForceService],
   exports: [AuthService],
 })
 export class AuthModule {}

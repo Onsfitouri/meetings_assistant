@@ -16,6 +16,12 @@ async function bootstrap() {
 
   app.use((req, res, next) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    // Empêche le navigateur de mettre en cache les réponses API
+    // → Après logout, le bouton Back ne peut pas afficher des données protégées
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
     next();
   });
   app.enableCors();

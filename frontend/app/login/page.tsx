@@ -1,27 +1,57 @@
 // frontend/app/login/page.tsx
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useRouter } from 'next/navigation';
-import { Sparkles, ArrowRight, Loader2, PlayCircle, Mic, Bot } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Sparkles, ArrowRight, Loader2, PlayCircle, Mic, Bot, Lock, Clock } from 'lucide-react';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [email, setEmail]         = useState('');
+  const [password, setPassword]   = useState('');
+  const [error, setError]         = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [blockedFor, setBlockedFor] = useState(0); // secondes restantes avant déblocage
   const { login } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Message selon la raison de redirection
+  const reason = searchParams?.get('reason');
+  const sessionMessage =
+    reason === 'expired'      ? 'Votre session a expiré. Veuillez vous reconnecter.' :
+    reason === 'unauthorized' ? 'Accès refusé. Veuillez vous connecter.' :
+    null;
+
+  // Compte à rebours pour le déblocage brute-force
+  useEffect(() => {
+    if (blockedFor <= 0) return;
+    const t = setTimeout(() => setBlockedFor((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [blockedFor]);
+
+  const formatCountdown = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${m}m ${sec.toString().padStart(2, '0')}s`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockedFor > 0) return; // Prévention click pendant le blocage
     setError('');
     setIsLoading(true);
     try {
       await login(email, password);
       router.push('/dashboard');
-    } catch (err) {
-      setError('Email ou mot de passe incorrect');
+    } catch (err: any) {
+      // Cas brute-force (429 Too Many Requests)
+      if (err?.response?.status === 429) {
+        const retryAfter = err.response.data?.retryAfterSeconds ?? 900;
+        setBlockedFor(retryAfter);
+        setError('');
+      } else {
+        setError('Email ou mot de passe incorrect');
+      }
       setIsLoading(false);
     }
   };
@@ -82,10 +112,33 @@ export default function LoginPage() {
             <p className="text-slate-500 mt-2 text-sm">Connectez-vous pour accéder à votre espace de travail intelligent.</p>
           </div>
           
+          {/* Message session expirée */}
+          {sessionMessage && (
+            <div className="bg-amber-50 text-amber-700 p-4 rounded-xl text-sm font-medium border border-amber-100 flex items-center gap-2">
+              <Clock className="w-4 h-4 flex-shrink-0" />
+              {sessionMessage}
+            </div>
+          )}
+
+          {/* Message erreur credentials */}
           {error && (
             <div className="bg-red-50 text-red-600 p-4 rounded-xl text-sm font-medium border border-red-100 flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-red-600"></div>
+              <div className="w-1.5 h-1.5 rounded-full bg-red-600" />
               {error}
+            </div>
+          )}
+
+          {/* Message brute-force */}
+          {blockedFor > 0 && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+              <div className="flex items-center gap-2 text-red-700 font-semibold text-sm mb-1">
+                <Lock className="w-4 h-4" />
+                Compte temporairement bloqué
+              </div>
+              <p className="text-red-600 text-sm">
+                Trop de tentatives échouées. Réessayez dans{' '}
+                <span className="font-bold font-mono">{formatCountdown(blockedFor)}</span>.
+              </p>
             </div>
           )}
           
@@ -133,7 +186,7 @@ export default function LoginPage() {
             
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || blockedFor > 0}
               className="w-full group px-4 py-3.5 font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 focus:ring-4 focus:ring-blue-500/20 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed mt-2"
             >
               {isLoading ? (

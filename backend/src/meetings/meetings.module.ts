@@ -9,6 +9,7 @@ import { NotesModule } from '../notes/notes.module';
 import { MailerModule } from '../mailer/mailer.module';
 import { UsersModule } from '../users/users.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ActivityLogsModule } from '../activity-logs/activity-logs.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     MailerModule,
     UsersModule,
     NotificationsModule,
+    ActivityLogsModule,
   ],
   controllers: [MeetingsController],
   providers: [MeetingsService, MeetingsSchedulerService],

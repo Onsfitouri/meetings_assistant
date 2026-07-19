@@ -5,18 +5,19 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Users, Building2, UsersRound,
-  Briefcase, Calendar, Settings, LogOut, ShieldCheck, ArrowLeft, BarChart3,
+  Briefcase, Calendar, Settings, LogOut, ShieldCheck, ArrowLeft, BarChart3, Activity,
 } from 'lucide-react';
 
 const navItems = [
-  { label: 'Vue d\'ensemble',  href: '/admin',              icon: LayoutDashboard },
-  { label: 'Analytics globaux', href: '/admin/analytics',   icon: BarChart3 },
-  { label: 'Utilisateurs',     href: '/admin/users',         icon: Users },
-  { label: 'Départements',     href: '/admin/departments',   icon: Building2 },
-  { label: 'Équipes',          href: '/admin/teams',         icon: UsersRound },
-  { label: 'Clients',          href: '/admin/clients',       icon: Briefcase },
-  { label: 'Réunions',         href: '/admin/meetings',      icon: Calendar },
-  { label: 'Paramètres',       href: '/admin/settings',      icon: Settings },
+  { label: 'Vue d\'ensemble',    href: '/admin',                  icon: LayoutDashboard },
+  { label: 'Analytics globaux',  href: '/admin/analytics',        icon: BarChart3 },
+  { label: 'Utilisateurs',       href: '/admin/users',            icon: Users },
+  { label: 'Départements',       href: '/admin/departments',      icon: Building2 },
+  { label: 'Équipes',            href: '/admin/teams',            icon: UsersRound },
+  { label: 'Clients',            href: '/admin/clients',          icon: Briefcase },
+  { label: 'Réunions',          href: '/admin/meetings',         icon: Calendar },
+  { label: 'Logs d\'Activité',  href: '/admin/activity-logs',    icon: Activity },
+  { label: 'Paramètres',         href: '/admin/settings',         icon: Settings },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -112,7 +113,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <p style={{ margin: 0, fontSize: 12.5, fontWeight: 600, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.name}</p>
               <p style={{ margin: 0, fontSize: 11, color: '#818cf8' }}>Administrateur</p>
             </div>
-            <button onClick={logout} title="Déconnexion" style={{
+            <button onClick={() => logout()} title="Déconnexion" style={{
               background: 'none', border: 'none', cursor: 'pointer',
               color: 'rgba(255,255,255,0.35)', padding: 4, borderRadius: 6,
               display: 'flex', alignItems: 'center',
