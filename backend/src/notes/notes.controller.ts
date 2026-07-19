@@ -5,6 +5,13 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Request } from 'express';
 import { User } from '../users/user.entity';
 
+interface UploadedFileLike {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
 interface RequestWithUser extends Request {
   user: User;
 }
@@ -29,7 +36,7 @@ export class NotesController {
   async createNote(
     @Param('meetingId') meetingId: string,
     @Body('content') content: string,
-    @UploadedFiles() files: Express.Multer.File[],
+    @UploadedFiles() files: UploadedFileLike[],
     @Req() req: RequestWithUser,
   ) {
     return this.notesService.createNote(meetingId, content, req.user, files);
@@ -40,7 +47,7 @@ export class NotesController {
   async updateNote(
     @Param('id') id: string,
     @Body('content') content: string,
-    @UploadedFiles() files: Express.Multer.File[],
+    @UploadedFiles() files: UploadedFileLike[],
     @Req() req: RequestWithUser,
   ) {
     return this.notesService.updateNote(id, content, req.user, files);

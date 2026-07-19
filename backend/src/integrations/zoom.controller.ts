@@ -13,6 +13,13 @@ import { ZoomCalendarService } from './zoom-calendar.service';
 import * as Minio from 'minio';
 import * as crypto from 'crypto';
 
+interface UploadedFileLike {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
 @Controller('integrations/zoom')
 export class ZoomController {
   private minioClient: Minio.Client;
@@ -142,7 +149,7 @@ export class ZoomController {
   @UseInterceptors(FileInterceptor('file'))
   async handleWatcherUpload(
     @Headers('x-zoom-secret') secret: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedFileLike,
     @Body() body: any,
   ) {
     const expectedSecret = this.configService.get('ZOOM_WATCHER_SECRET');

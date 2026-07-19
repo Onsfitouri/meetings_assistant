@@ -2,8 +2,8 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-# Installation propre (sans devDependencies pour gagner de la place après build)
-RUN npm ci
+# Installation propre avec les dépendances de build nécessaires pour compiler l'application
+RUN npm ci --include=dev
 COPY . .
 RUN npm run build
 
