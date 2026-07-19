@@ -14,6 +14,13 @@ import { User } from '../users/user.entity';
 import * as Minio from 'minio';
 import { ConfigService } from '@nestjs/config';
 
+interface UploadedFileLike {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
 // Interface pour typer la requête
 interface RequestWithUser extends Request {
   user: User;
@@ -103,7 +110,7 @@ export class MeetingsController {
     @Post('upload')
   @UseInterceptors(FileInterceptor('file')) // 'file' est le nom du champ dans le formulaire
   async uploadMeeting(
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedFileLike,
     @Body() body: any, // Contient le titre
     @Req() req: RequestWithUser,
   ) {
@@ -155,7 +162,7 @@ export class MeetingsController {
   @UseInterceptors(FileInterceptor('file'))
   async uploadRecordingForExistingMeeting(
     @Param('id') id: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedFileLike,
     @Req() req: RequestWithUser,
   ) {
     if (!file) {

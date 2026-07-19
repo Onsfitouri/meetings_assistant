@@ -11,6 +11,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
+interface UploadedFileLike {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
 @Injectable()
 export class NotesService {
   private readonly logger = new Logger(NotesService.name);
@@ -66,7 +73,7 @@ export class NotesService {
   /**
    * Sauvegarde un fichier uploadé
    */
-  private async saveFile(file: Express.Multer.File, meetingId: string): Promise<NoteFile> {
+  private async saveFile(file: UploadedFileLike, meetingId: string): Promise<NoteFile> {
     const fileId = uuidv4();
     const ext = path.extname(file.originalname);
     const filename = `${fileId}${ext}`;
@@ -95,7 +102,7 @@ export class NotesService {
     meetingId: string,
     content: string,
     user: User,
-    files: Express.Multer.File[] = [],
+    files: UploadedFileLike[] = [],
   ): Promise<Note> {
     const trimmedContent = content?.trim();
     if (!trimmedContent && (!files || files.length === 0)) {
@@ -164,7 +171,7 @@ export class NotesService {
     id: string,
     content: string,
     user: User,
-    files: Express.Multer.File[] = [],
+    files: UploadedFileLike[] = [],
   ): Promise<Note> {
     const trimmedContent = content?.trim();
 
