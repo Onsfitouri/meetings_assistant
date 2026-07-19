@@ -16,14 +16,26 @@ function CallbackContent() {
       // 1. Stocker le token d'abord (nécessaire pour l'appel API qui suit)
       localStorage.setItem('token', token);
 
-      // 2. Récupérer les infos de l'utilisateur via l'API (/auth/me)
+      // 2. Synchroniser le cookie pour le middleware Next.js
+      try {
+        const base64 = token.split('.')[1];
+        const payload = JSON.parse(atob(base64.replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload?.exp) {
+          const expires = new Date(payload.exp * 1000).toUTCString();
+          document.cookie = `auth_token=${token}; expires=${expires}; path=/; SameSite=Strict`;
+        }
+      } catch {
+        // Si le décodage échoue, on continue quand même
+      }
+
+      // 3. Récupérer les infos de l'utilisateur via l'API (/auth/me)
       api.get('/auth/me')
         .then(res => {
           const user = res.data;
-          // 3. Stocker l'utilisateur dans le localStorage
+          // 4. Stocker l'utilisateur dans le localStorage
           localStorage.setItem('user', JSON.stringify(user));
           
-          // 4. Redirection forcée vers le Dashboard
+          // 5. Redirection forcée vers le Dashboard
           // On utilise window.location.href pour forcer le rechargement complet
           // et s'assurer que le AuthContext se réinitialise avec les nouvelles données
           window.location.href = '/dashboard';

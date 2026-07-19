@@ -12,6 +12,8 @@ import { RecordingStatus } from '../recordings/recording.entity';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification.entity';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service';
+import { ActivityCategory, ActivityStatus } from '../activity-logs/activity-log.entity';
 
 @Injectable()
 export class MeetingsService {
@@ -23,6 +25,7 @@ export class MeetingsService {
         private recordingsService: RecordingsService,
         private usersService: UsersService,
         private notificationsService: NotificationsService,
+        private activityLogsService: ActivityLogsService,
     ) { }
 
     // --- Méthodes pour le Controller (API Frontend) ---
@@ -78,6 +81,18 @@ export class MeetingsService {
         }
 
         return savedMeeting;
+    }
+
+    async afterCreate(savedMeeting: Meeting, user: User): Promise<void> {
+        this.activityLogsService.log({
+            action: 'Nouvelle réunion enregistrée',
+            description: `Réunion : "${savedMeeting.title}"`,
+            category: ActivityCategory.MEETING,
+            status: ActivityStatus.SUCCESS,
+            userId: user.id,
+            userEmail: user.email,
+            userName: user.name,
+        }).catch(() => {});
     }
 
     async update(id: string, user: User, data: Partial<Meeting> & { participantIds?: string[], tagIds?: string[] }): Promise<Meeting> {

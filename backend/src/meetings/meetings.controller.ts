@@ -95,8 +95,10 @@ export class MeetingsController {
   }
 
   @Post()
-  create(@Req() req: RequestWithUser, @Body() body: Partial<Meeting>) {
-    return this.meetingsService.create(req.user, body);
+  async create(@Req() req: RequestWithUser, @Body() body: Partial<Meeting>) {
+    const meeting = await this.meetingsService.create(req.user, body);
+    this.meetingsService.afterCreate(meeting, req.user);
+    return meeting;
   }
     @Post('upload')
   @UseInterceptors(FileInterceptor('file')) // 'file' est le nom du champ dans le formulaire

@@ -8,6 +8,8 @@ import { Department } from '../departments/department.entity';
 import { Team } from '../teams/team.entity';
 import { MailerService } from '../mailer/mailer.service';
 import * as crypto from 'crypto';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service';
+import { ActivityCategory, ActivityStatus } from '../activity-logs/activity-log.entity';
 
 @Injectable()
 export class UsersService {
@@ -15,6 +17,7 @@ export class UsersService {
     @InjectRepository(User)
     private userRepository: Repository<User>,
     private mailerService: MailerService,
+    private activityLogsService: ActivityLogsService,
   ) { }
 
   async create(data: {
@@ -58,6 +61,16 @@ export class UsersService {
     this.mailerService.sendInvitationEmail(savedUser, token).catch(err => {
       console.error('Failed to send invitation email:', err);
     });
+
+    // Log de la création
+    this.activityLogsService.log({
+      action: 'Nouvel utilisateur créé',
+      description: `Nouvel utilisateur : ${savedUser.name} - Rôle: ${savedUser.role}`,
+      category: ActivityCategory.USER,
+      status: ActivityStatus.SUCCESS,
+      userName: 'Admin System',
+      userEmail: 'admin@system.com',
+    }).catch(() => {});
 
     return savedUser;
   }
@@ -119,6 +132,14 @@ export class UsersService {
   async remove(id: string): Promise<void> {
     const user = await this.findById(id);
     await this.userRepository.remove(user);
+    this.activityLogsService.log({
+      action: 'Utilisateur supprimé',
+      description: `Utilisateur supprimé : ${user.name} (${user.email})`,
+      category: ActivityCategory.USER,
+      status: ActivityStatus.WARNING,
+      userName: 'Admin System',
+      userEmail: 'admin@system.com',
+    }).catch(() => {});
   }
 
   async toggleActive(id: string): Promise<User> {
