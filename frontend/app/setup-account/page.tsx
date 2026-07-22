@@ -118,7 +118,7 @@ function SetupAccountContent() {
               <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #6366f1, #4f46e5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Rocket size={20} color="#fff" />
               </div>
-              <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>MeetingAI</span>
+              <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>MeetMind</span>
             </div>
 
             <h2 style={{ fontSize: 32, fontWeight: 800, lineHeight: 1.2, marginBottom: 24 }}>

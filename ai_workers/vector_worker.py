@@ -11,6 +11,9 @@ from langchain_chroma import Chroma
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.documents import Document
 
+# Compteur de jobs pour IDs uniques dans Redis
+_job_counter = 0
+
 # Document parsing (optionnel selon disponibilité)
 try:
     import fitz  # PyMuPDF
@@ -403,10 +406,12 @@ def process_chat(job_data: dict):
     # 4. Appel LLM
     try:
         chain = chat_prompt | llm
+        rag_start = time.time()
         response = chain.invoke({
             "context": context_text,
             "question": question
         })
+        latency_ms = round((time.time() - rag_start) * 1000)
 
         # 5. Envoyer la réponse à NestJS
         requests.post(
@@ -419,8 +424,34 @@ def process_chat(job_data: dict):
             timeout=30
         )
         print("Chat response sent back to NestJS")
+
+        # ── Déclencher le scoring RAG ──────────────────────────────
+        try:
+            publish_scoring_job({
+                'type': 'rag',
+                'chatId': chat_id,
+                'question': question,
+                'answer': response.content,
+                'sources': [{'page_content': d.page_content, **d.metadata} for d in docs[:10]],
+                'latencyMs': latency_ms,
+            })
+            print("Scoring job queued for RAG chat")
+        except Exception as score_err:
+            print(f"Warning: Could not queue RAG scoring job: {score_err}")
+
     except Exception as e:
         print(f"Error in process_chat: {e}")
+
+# --- Scoring Job Publisher ---
+
+def publish_scoring_job(data: dict):
+    """Publie un job dans la queue Redis du scoring worker."""
+    global _job_counter
+    _job_counter += 1
+    job_id = f"vec-{int(time.time())}-{_job_counter}"
+    redis_client.hset(f'bull:scoring:{job_id}', 'data', json.dumps(data))
+    redis_client.rpush('bull:scoring:wait', job_id)
+
 
 # --- Main Loop ---
 

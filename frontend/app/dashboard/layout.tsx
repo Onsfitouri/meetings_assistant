@@ -22,12 +22,14 @@ import {
   X,
   CheckCircle,
   Clock,
+  FlaskConical,
 } from 'lucide-react';
 import { useEffect, useState, useCallback } from 'react';
 
 const navItems = [
   { name: 'Tableau de bord',  href: '/dashboard',               icon: LayoutDashboard },
   { name: 'Analytics',        href: '/dashboard/analytics',      icon: BarChart3 },
+  { name: 'Évaluation IA',    href: '/dashboard/scoring',        icon: FlaskConical },
   { name: 'Assistant AI',     href: '/dashboard/assistant',      icon: Sparkles },
   { name: 'Réunions',         href: '/dashboard/meetings',       icon: Video },
   { name: 'Calendrier',       href: '/dashboard/calendar',       icon: Calendar },
@@ -175,7 +177,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Sidebar */}
         <aside className="w-64 bg-slate-900 text-white flex flex-col">
           <div className="h-16 flex items-center justify-center border-b border-slate-700">
-            <h1 className="text-xl font-bold text-blue-400">MeetingAI</h1>
+            <h1 className="text-xl font-bold text-blue-400">MeetMind</h1>
           </div>
 
           <nav className="flex-1 p-4 space-y-2">

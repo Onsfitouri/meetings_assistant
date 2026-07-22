@@ -21,3 +21,9 @@ PyMuPDF
 python-docx
 pdfminer.six
 watchdog
+
+# --- Scoring / Evaluation (KPIs) ---
+rouge-score       # ROUGE-1/2/L for summarization evaluation
+jiwer             # WER/CER for transcription (optional, needs reference)
+scikit-learn      # cosine_similarity utility
+groq              # Groq API — LLaMA 3 cross-family judge (gratuit, 14 400 req/jour)

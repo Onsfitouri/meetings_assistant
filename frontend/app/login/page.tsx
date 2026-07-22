@@ -74,7 +74,7 @@ export default function LoginPage() {
               <div className="bg-gradient-to-tr from-blue-500 to-indigo-500 p-2.5 rounded-xl">
                 <Bot className="w-6 h-6 text-white" />
               </div>
-              <span className="text-2xl font-bold tracking-tight">Moonside<span className="text-blue-400">.ai</span></span>
+              <span className="text-2xl font-bold tracking-tight">Meet<span className="text-blue-400">Mind</span></span>
             </div>
 
             <h1 className="text-4xl lg:text-5xl font-extrabold text-white leading-[1.15] tracking-tight mb-6">
@@ -84,7 +84,7 @@ export default function LoginPage() {
             </h1>
             
             <p className="text-lg text-slate-300 max-w-md leading-relaxed">
-              La première plateforme intelligente qui enregistre, transcrit et résume vos appels Zoom, Teams et Jitsi avec la puissance de l'IA.
+              La première plateforme intelligente qui enregistre, transcrit et résume vos appels Jitsi, Teams et Zoom avec la puissance de l'IA.
             </p>
           </div>
 
@@ -96,7 +96,7 @@ export default function LoginPage() {
                 <div className="w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-900 flex items-center justify-center shadow-lg"><PlayCircle className="w-5 h-5 text-purple-400"/></div>
               </div>
               <div className="text-sm text-slate-400 font-medium ml-2">
-                Rejoignez vos équipes<br/>déjà sur BinitNS
+                Rejoignez vos équipes<br/>déjà sur MeetMind
               </div>
             </div>
           </div>

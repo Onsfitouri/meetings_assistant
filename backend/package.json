@@ -1,7 +1,7 @@
 {
-  "name": "backend",
+  "name": "meetmind-backend",
   "version": "0.0.1",
-  "description": "",
+  "description": "MeetMind — AI-powered meeting assistant backend (NestJS)",
   "author": "",
   "private": true,
   "license": "UNLICENSED",

@@ -1,0 +1,1 @@
+﻿{"type":"transcription","recordingId":"test-001","scores":{"transcription":{"ttr":0.72,"llm_fluency":0.88,"llm_completeness":0.91,"llm_overall_quality":0.87,"llm_explanation":"Bonne qualité fr/ar"},"diarization":{"speakers_count":3,"speaker_balance_gini":0.08,"avg_segment_duration":43.0}},"computedAt":"2026-07-20T12:00:00Z","computationDurationMs":3200}
