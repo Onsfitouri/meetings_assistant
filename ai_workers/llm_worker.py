@@ -8,6 +8,9 @@ from dotenv import load_dotenv
 from langchain_mistralai import ChatMistralAI
 from langchain_core.prompts import ChatPromptTemplate
 
+# Compteur de jobs pour IDs uniques dans Redis
+_job_counter = 0
+
 load_dotenv()
 
 # Connexions
@@ -144,6 +147,19 @@ def process_summary(job_data: dict):
             timeout=30
         )
         print(f"Summary saved for recording: {recording_id}")
+
+        # ── Déclencher le scoring du résumé ──────────────────────────
+        try:
+            publish_scoring_job({
+                'type': 'summary',
+                'recordingId': recording_id,
+                'transcription': transcription,
+                'summary': json.dumps(result, ensure_ascii=False),
+            })
+            print(f"Scoring job queued for recording: {recording_id}")
+        except Exception as score_err:
+            print(f"Warning: Could not queue scoring job: {score_err}")
+
     except Exception as e:
         print(f"Error in process_summary: {e}")
 
@@ -180,6 +196,19 @@ def process_semantic(job_data: dict):
         print(f"Semantic analysis saved for recording: {recording_id}")
     except Exception as e:
         print(f"Error in process_semantic: {e}")
+
+# ========================
+# SCORING JOB PUBLISHER
+# ========================
+
+def publish_scoring_job(data: dict):
+    """Publie un job dans la queue Redis du scoring worker."""
+    global _job_counter
+    _job_counter += 1
+    job_id = f"llm-{int(time.time())}-{_job_counter}"
+    redis_client.hset(f'bull:scoring:{job_id}', 'data', json.dumps(data))
+    redis_client.rpush('bull:scoring:wait', job_id)
+
 
 # ========================
 # MAIN LOOP

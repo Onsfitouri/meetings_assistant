@@ -6,8 +6,8 @@ import { AuthProvider } from "@/context/AuthContext";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "PFE Meeting Analyzer",
-  description: "Analyse automatique de réunions",
+  title: "MeetMind — AI Meeting Assistant",
+  description: "MeetMind transforme vos réunions en insights actionnables grâce à l'intelligence artificielle.",
 };
 
 export default function RootLayout({

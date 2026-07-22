@@ -12,6 +12,9 @@ from dotenv import load_dotenv
 sys.stdout.reconfigure(encoding='utf-8')
 load_dotenv()
 
+# Compteur de jobs uniques pour Redis
+_job_counter = 0
+
 # --- Configuration & Connexions ---
 
 redis_client = Redis(
@@ -235,6 +238,30 @@ def process_job(job_data):
             print(f"NestJS updated: {response_nestjs.status_code}")
         except Exception as e:
             print(f"NestJS Update Error: {e}")
+
+        # ── Déclencher le scoring transcription + diarisation ────────────
+        try:
+            duration = job_data.get('duration')  # si disponible dans le job
+            publish_scoring_job({
+                'type': 'transcription',
+                'recordingId': recording_id,
+                'transcription': final_text,
+                'speakers': unique_speakers,
+                'diarization': final_segments,
+                'duration': duration,
+            })
+            print(f"Scoring job queued for transcription: {recording_id}")
+        except Exception as score_err:
+            print(f"Warning: Could not queue transcription scoring job: {score_err}")
+
+def publish_scoring_job(data: dict):
+    """Publie un job dans la queue Redis du scoring worker."""
+    global _job_counter
+    _job_counter += 1
+    job_id = f"tr-{int(time.time())}-{_job_counter}"
+    redis_client.hset(f'bull:scoring:{job_id}', 'data', json.dumps(data))
+    redis_client.rpush('bull:scoring:wait', job_id)
+
 
 def main():
     print(f"Worker Ready (Mistral AI - {TRANSCRIPTION_MODEL})")

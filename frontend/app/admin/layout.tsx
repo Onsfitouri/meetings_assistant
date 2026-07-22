@@ -49,7 +49,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             <div>
               <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#fff', letterSpacing: '-0.3px' }}>
-                MeetingAI
+                MeetMind
               </p>
               <p style={{ margin: 0, fontSize: 10, color: '#818cf8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Backoffice
