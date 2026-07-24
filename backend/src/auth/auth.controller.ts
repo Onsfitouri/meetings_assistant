@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, UseGuards, Req, Res, Query } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, Res, Query, Delete } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { UserRole } from '../users/role.enum';
@@ -72,5 +72,12 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async changePassword(@Req() req: RequestWithUser, @Body() body: { oldPassword: string, newPassword: string }) {
     return this.authService.changePassword(req.user.id, body.oldPassword, body.newPassword);
+  }
+
+  @Delete('microsoft-calendar')
+  @UseGuards(JwtAuthGuard)
+  async disconnectMicrosoft(@Req() req: RequestWithUser) {
+    await this.authService.disconnectMicrosoftCalendar(req.user.id);
+    return { success: true };
   }
 }

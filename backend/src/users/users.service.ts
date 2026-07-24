@@ -174,6 +174,14 @@ export class UsersService {
     await this.userRepository.save(user);
   }
 
+  async clearOutlookTokens(userId: string): Promise<void> {
+    await this.userRepository.update(userId, {
+      outlookAccessToken: null as any,
+      outlookRefreshToken: null as any,
+      outlookExpiresAt: null as any,
+    });
+  }
+
   async getValidOutlookToken(user: User): Promise<string | null> {
     if (!user.outlookAccessToken) return null;
 
