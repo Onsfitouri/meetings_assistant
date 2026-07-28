@@ -9,34 +9,29 @@ import { UserRole } from './role.enum';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  // ── ADMIN + HR : gestion globale des utilisateurs ──────────────────────────
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Get()
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.HR, UserRole.ADMIN)
   findAll() {
     return this.usersService.findAll();
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Get('team')
-  findTeamMembers(@Req() req) {
-    if (!req.user.team) return [];
-    return this.usersService.findByTeam(req.user.team.id);
-  }
-
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Get(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.HR, UserRole.ADMIN)
   findOne(@Param('id') id: string) {
     return this.usersService.findById(id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Post()
-  @Roles(UserRole.ADMIN)
-  create(@Body() body: { 
-    name: string; 
-    email: string; 
-    password: string; 
+  @Roles(UserRole.HR, UserRole.ADMIN)
+  create(@Body() body: {
+    name: string;
+    email: string;
+    password: string;
     role: UserRole;
     departmentId?: string;
     teamId?: string;
@@ -46,17 +41,21 @@ export class UsersController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
-  update(@Param('id') id: string, @Body() body: { 
-    name?: string; 
-    email?: string; 
+  @Roles(UserRole.HR, UserRole.ADMIN)
+  update(@Param('id') id: string, @Body() body: {
+    name?: string;
+    email?: string;
     role?: UserRole;
     departmentId?: string;
     teamId?: string;
+    jobTitle?: string;
     password?: string; // Optionnel : si l'admin veut reset le mdp
   }) {
     return this.usersService.update(id, body);
   }
+
+  // ── ADMIN uniquement : suppression définitive ──────────────────────────────
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Delete(':id')
   @Roles(UserRole.ADMIN)
@@ -64,12 +63,35 @@ export class UsersController {
     return this.usersService.remove(id);
   }
 
+  // ── ADMIN + HR : activation / désactivation (offboarding) ─────────────────
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Patch(':id/toggle-active')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.HR, UserRole.ADMIN)
   toggleActive(@Param('id') id: string) {
     return this.usersService.toggleActive(id);
   }
+
+  // ── Tous les rôles authentifiés : membres de l'équipe courante ─────────────
+
+  @UseGuards(JwtAuthGuard)
+  @Get('team')
+  findTeamMembers(@Req() req) {
+    if (!req.user.team) return [];
+    return this.usersService.findByTeam(req.user.team.id);
+  }
+
+  // ── TEAM_LEAD : détails enrichis des membres de son équipe ────────────────
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get('team/details')
+  @Roles(UserRole.TEAM_LEAD, UserRole.HR, UserRole.ADMIN)
+  findTeamMembersDetailed(@Req() req) {
+    if (!req.user.team) return [];
+    return this.usersService.findByTeamDetailed(req.user.team.id);
+  }
+
+  // ── Invitation publique (setup token, pas de JWT requis) ──────────────────
 
   @Get('setup/:token')
   verifyToken(@Param('token') token: string) {

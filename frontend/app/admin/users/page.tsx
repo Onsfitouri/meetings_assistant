@@ -16,12 +16,14 @@ interface UserItem {
 interface Option { id: string; name: string; }
 interface TeamOption extends Option { clientId?: string; departmentId?: string; }
 
-const ROLE_LABELS: Record<string, string> = { admin: 'Admin', team_lead: 'Team Lead', employee: 'Employé' };
+const ROLE_LABELS: Record<string, string> = { admin: 'Admin', hr: 'Chargé RH', team_lead: 'Team Lead', employee: 'Employé' };
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
   admin:     { bg: '#fef2f2', color: '#dc2626' },
+  hr:        { bg: '#faf5ff', color: '#9333ea' },
   team_lead: { bg: '#eff6ff', color: '#2563eb' },
   employee:  { bg: '#f0fdf4', color: '#16a34a' },
 };
+
 
 const inputStyle: React.CSSProperties = {
   width: '100%', padding: '9px 12px',
@@ -191,9 +193,11 @@ export default function AdminUsersPage() {
           <select value={filterRole} onChange={e=>setFilterRole(e.target.value)} style={{ ...inputStyle, width:'auto', appearance:'none', paddingRight:28, cursor:'pointer' }}>
             <option value="">Tous les rôles</option>
             <option value={UserRole.ADMIN}>Admin</option>
+            <option value={UserRole.HR}>Chargé RH</option>
             <option value={UserRole.TEAM_LEAD}>Team Lead</option>
             <option value={UserRole.EMPLOYEE}>Employé</option>
           </select>
+
           <select value={filterTeam} onChange={e=>setFilterTeam(e.target.value)} style={{ ...inputStyle, width:'auto', appearance:'none', paddingRight:28, cursor:'pointer' }}>
             <option value="">Toutes les équipes</option>
             {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -336,12 +340,13 @@ export default function AdminUsersPage() {
                     style={{ ...inputStyle, paddingLeft:32, appearance:'none' }}>
                     <option value={UserRole.EMPLOYEE}>Employé</option>
                     <option value={UserRole.TEAM_LEAD}>Team Lead</option>
+                    <option value={UserRole.HR}>Chargé RH</option>
                     <option value={UserRole.ADMIN}>Admin</option>
                   </select>
                 </div>
               </div>
 
-              {(formData.role === UserRole.EMPLOYEE || formData.role === UserRole.TEAM_LEAD) && (
+              {(formData.role === UserRole.EMPLOYEE || formData.role === UserRole.TEAM_LEAD || formData.role === UserRole.HR) && (
                 <div>
                   <label style={{ fontSize:12.5, fontWeight:600, color:'#374151', display:'block', marginBottom:5 }}>Équipe</label>
                   <div style={{ position:'relative' }}>
@@ -358,6 +363,7 @@ export default function AdminUsersPage() {
                   </div>
                 </div>
               )}
+
 
               {formData.role === UserRole.ADMIN && (
                 <p style={{ fontSize:12.5, color:'#94a3b8', fontStyle:'italic', margin:0 }}>Les admins ne sont pas rattachés à une équipe.</p>

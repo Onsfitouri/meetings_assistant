@@ -16,14 +16,21 @@ export class DepartmentsService {
   }
 
   async findAll(): Promise<Department[]> {
-    return this.departmentRepository.find();
+    return this.departmentRepository.find({
+      relations: ['teams', 'teams.client', 'teams.members', 'employees'],
+      order: { name: 'ASC' },
+    });
   }
 
   async findOne(id: string): Promise<Department> {
-    const department = await this.departmentRepository.findOne({ where: { id } });
+    const department = await this.departmentRepository.findOne({
+      where: { id },
+      relations: ['teams', 'teams.client', 'teams.members', 'employees'],
+    });
     if (!department) throw new NotFoundException('Department not found');
     return department;
   }
+
 
   async update(id: string, name: string): Promise<Department> {
     const department = await this.findOne(id);

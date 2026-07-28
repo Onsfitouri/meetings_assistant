@@ -15,7 +15,7 @@ import { ActivityCategory } from './activity-log.entity';
 
 @Controller('activity-logs')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@Roles(UserRole.HR, UserRole.ADMIN) // HR peut consulter les logs (suivi des activités RH)
 export class ActivityLogsController {
   constructor(private readonly activityLogsService: ActivityLogsService) {}
 

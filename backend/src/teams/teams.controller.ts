@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import { TeamsService } from './teams.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -16,6 +16,17 @@ export class TeamsController {
     return this.teamsService.create(body.name, body.departmentId, body.clientId);
   }
 
+  @Post('seed')
+  @Roles(UserRole.ADMIN)
+  seedHierarchy() {
+    return this.teamsService.seedHierarchy();
+  }
+
+  @Get('my-team')
+  getMyTeam(@Req() req) {
+    return this.teamsService.getMyTeam(req.user);
+  }
+
   @Get()
   findAll() {
     return this.teamsService.findAll();
@@ -27,8 +38,15 @@ export class TeamsController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
-  update(@Param('id') id: string, @Body() body: { name?: string; departmentId?: string; clientId?: string }) {
+  @Roles(UserRole.TEAM_LEAD, UserRole.ADMIN)
+  update(
+    @Param('id') id: string,
+    @Body() body: { name?: string; departmentId?: string; clientId?: string },
+    @Req() req,
+  ) {
+    if (req.user.role === UserRole.TEAM_LEAD && req.user.team?.id !== id) {
+      throw new ForbiddenException('Vous ne pouvez modifier que votre propre équipe');
+    }
     return this.teamsService.update(id, body);
   }
 
@@ -37,4 +55,4 @@ export class TeamsController {
   remove(@Param('id') id: string) {
     return this.teamsService.remove(id);
   }
-}
+}
