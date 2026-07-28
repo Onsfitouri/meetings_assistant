@@ -98,7 +98,12 @@ export class MeetingsService {
     async update(id: string, user: User, data: Partial<Meeting> & { participantIds?: string[], tagIds?: string[] }): Promise<Meeting> {
         const meeting = await this.findOne(id, user);
 
-        if (user.role !== UserRole.ADMIN && meeting.organizer?.id !== user.id) {
+        if (
+            user.role !== UserRole.ADMIN &&
+            user.role !== UserRole.HR &&
+            !(user.role === UserRole.TEAM_LEAD && user.team?.id === meeting.team?.id) &&
+            meeting.organizer?.id !== user.id
+        ) {
             throw new ForbiddenException("Vous n'avez pas les droits pour modifier cette réunion");
         }
 
@@ -429,23 +434,34 @@ export class MeetingsService {
     }
 
     async findAll(user: User): Promise<Meeting[]> {
-        // Si Admin : voit tout
-        if (user.role === UserRole.ADMIN) {
-            return this.meetingRepository.find({ 
-                relations: ['team', 'organizer', 'recording', 'participants', 'tags'] 
+        // ADMIN et HR : voient toutes les réunions
+        if (user.role === UserRole.ADMIN || user.role === UserRole.HR) {
+            return this.meetingRepository.find({
+                relations: ['team', 'organizer', 'recording', 'participants', 'tags']
             });
         }
 
-        // Si Employé / Team Lead : voit les réunions de son équipe OU celles où il est participant
+        // TEAM_LEAD : voit toutes les réunions de son équipe (membres + les siennes)
+        if (user.role === UserRole.TEAM_LEAD) {
+            return this.meetingRepository.find({
+                where: [
+                    { team: { id: user.team?.id } },
+                    { organizer: { id: user.id } },
+                ],
+                relations: ['team', 'organizer', 'recording', 'participants', 'tags'],
+            });
+        }
+
+        // EMPLOYEE : voit uniquement les réunions où il est organisateur ou participant
         return this.meetingRepository.find({
             where: [
-                { team: { id: user.team?.id } },
+                { organizer: { id: user.id } },
                 { participants: { id: user.id } },
-                { organizer: { id: user.id } }
             ],
             relations: ['team', 'organizer', 'recording', 'participants', 'tags'],
         });
     }
+
 
     async findOne(id: string, user: User): Promise<Meeting> {
         const meeting = await this.meetingRepository.findOne({

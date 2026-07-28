@@ -62,10 +62,10 @@ export class MeetingsController {
     return this.meetingsService.getUserAnalytics(req.user);
   }
 
-  // ── Analytics globaux (back-office admin) ─────────────────────────────────
+  // ── Analytics globaux (admin + HR) ou équipe (team_lead) ────────────────
   @Get('admin/analytics')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.HR, UserRole.TEAM_LEAD, UserRole.ADMIN)
   async getAdminAnalytics(
     @Req() req: RequestWithUser,
     @Query('teamId') teamId?: string,
@@ -73,13 +73,17 @@ export class MeetingsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    if (req.user.role !== UserRole.ADMIN) throw new ForbiddenException();
-    return this.meetingsService.getAdminAnalytics({ teamId, platform, from, to });
+    // TEAM_LEAD : filtrer automatiquement sur son équipe si aucun filtre fourni
+    const resolvedTeamId = req.user.role === UserRole.TEAM_LEAD
+      ? (teamId ?? req.user.team?.id)
+      : teamId;
+    return this.meetingsService.getAdminAnalytics({ teamId: resolvedTeamId, platform, from, to });
   }
 
+  // ── Export CSV global : admin et RH uniquement ───────────────────────────
   @Get('admin/export-csv')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.HR, UserRole.ADMIN)
   async exportAdminCsv(
     @Req() req: RequestWithUser,
     @Res() res: Response,
@@ -88,7 +92,6 @@ export class MeetingsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    if (req.user.role !== UserRole.ADMIN) throw new ForbiddenException();
     const csv = await this.meetingsService.generateAdminCsv({ teamId, platform, from, to });
     const filename = `reunions-${new Date().toISOString().split('T')[0]}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

@@ -14,9 +14,11 @@ export class RolesGuard implements CanActivate {
     ]);
     if (!requiredRoles) return true;
     const { user } = context.switchToHttp().getRequest();
+    // L'ADMIN a toujours accès, quelle que soit la route
+    if (user.role === UserRole.ADMIN) return true;
     if (!requiredRoles.includes(user.role)) {
       throw new ForbiddenException('Access denied');
     }
     return true;
   }
-}
+}
