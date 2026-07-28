@@ -332,7 +332,7 @@ export default function IntegrationsPage() {
 
       {/* Header */}
       <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, color: '#0f172a', margin: 0 }}>Intégrations</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>Intégrations</h1>
         <p style={{ marginTop: 6, fontSize: 14, color: '#64748b' }}>
           Connectez MeetMind à vos outils préférés pour automatiser votre workflow.
         </p>
@@ -348,7 +348,7 @@ export default function IntegrationsPage() {
       {/* Categories */}
       {CATEGORIES.map((cat) => (
         <section key={cat.label} style={{ marginBottom: 32 }}>
-          <h2 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', marginBottom: 14 }}>{cat.label}</h2>
+          <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)', marginBottom: 14 }}>{cat.label}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: 16 }}>
             {cat.items.map((integration) => (
               <IntegrationCard

@@ -87,19 +87,19 @@ export default function NotificationsPage() {
   const getNotificationIcon = (type: string) => {
     switch (type) {
       case 'meeting_transcribed':
-        return <Video className="w-5 h-5 text-blue-500" />;
+        return <Video className="w-5 h-5 text-blue-400" />;
       case 'action_assigned':
-        return <CheckSquare className="w-5 h-5 text-green-500" />;
+        return <CheckSquare className="w-5 h-5 text-green-400" />;
       case 'meeting_scheduled':
-        return <Calendar className="w-5 h-5 text-purple-500" />;
+        return <Calendar className="w-5 h-5 text-purple-400" />;
       case 'note_shared':
-        return <FileText className="w-5 h-5 text-amber-500" />;
+        return <FileText className="w-5 h-5 text-amber-400" />;
       case 'team_member_joined':
-        return <Users className="w-5 h-5 text-indigo-500" />;
+        return <Users className="w-5 h-5 text-indigo-400" />;
       case 'meeting_reminder':
-        return <Bell className="w-5 h-5 text-red-500" />;
+        return <Bell className="w-5 h-5 text-red-400" />;
       default:
-        return <Bell className="w-5 h-5 text-gray-500" />;
+        return <Bell className="w-5 h-5 text-slate-400" />;
     }
   };
 
@@ -130,11 +130,14 @@ export default function NotificationsPage() {
   return (
     <div className="flex-1 flex flex-col">
       {/* Header */}
-      <div className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8">
+      <div className="h-16 flex items-center justify-between px-8"
+        style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border-color)' }}>
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
+          <h1 className="text-2xl font-bold text-slate-100" style={{ color: 'var(--text-main)' }}>
+            Notifications
+          </h1>
           {liveCount > 0 && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-green-900 text-green-300">
               <Zap size={11} />
               {liveCount} nouvelle{liveCount > 1 ? 's' : ''} en direct
             </span>
@@ -143,46 +146,66 @@ export default function NotificationsPage() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-auto bg-gray-50 p-8">
+      <div className="flex-1 overflow-auto p-8" style={{ background: 'var(--bg-page)' }}>
         {/* KPIs Row */}
         <div className="grid grid-cols-3 gap-6 mb-8">
           {/* Non lues */}
-          <div className="bg-white rounded-lg shadow p-6 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
-              <Bell className="w-6 h-6 text-blue-600" />
+          <div className="rounded-lg p-6 flex items-center gap-4"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+            <div className="w-12 h-12 rounded-full flex items-center justify-center"
+              style={{ background: 'rgba(59,130,246,0.15)' }}>
+              <Bell className="w-6 h-6 text-blue-400" />
             </div>
             <div>
-              <p className="text-gray-600 text-sm font-medium">Non lues</p>
-              <p className="text-3xl font-bold text-gray-900">{unreadCount}</p>
+              <p className="text-sm font-medium text-slate-400" style={{ color: 'var(--text-secondary)' }}>
+                Non lues
+              </p>
+              <p className="text-3xl font-bold text-slate-100" style={{ color: 'var(--text-main)' }}>
+                {unreadCount}
+              </p>
             </div>
           </div>
 
           {/* Aujourd'hui */}
-          <div className="bg-white rounded-lg shadow p-6 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-              <Calendar className="w-6 h-6 text-green-600" />
+          <div className="rounded-lg p-6 flex items-center gap-4"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+            <div className="w-12 h-12 rounded-full flex items-center justify-center"
+              style={{ background: 'rgba(34,197,94,0.15)' }}>
+              <Calendar className="w-6 h-6 text-green-400" />
             </div>
             <div>
-              <p className="text-gray-600 text-sm font-medium">Aujourd'hui</p>
-              <p className="text-3xl font-bold text-gray-900">{todayCount}</p>
+              <p className="text-sm font-medium text-slate-400" style={{ color: 'var(--text-secondary)' }}>
+                Aujourd'hui
+              </p>
+              <p className="text-3xl font-bold text-slate-100" style={{ color: 'var(--text-main)' }}>
+                {todayCount}
+              </p>
             </div>
           </div>
 
           {/* Total */}
-          <div className="bg-white rounded-lg shadow p-6 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
-              <FileText className="w-6 h-6 text-purple-600" />
+          <div className="rounded-lg p-6 flex items-center gap-4"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+            <div className="w-12 h-12 rounded-full flex items-center justify-center"
+              style={{ background: 'rgba(168,85,247,0.15)' }}>
+              <FileText className="w-6 h-6 text-purple-400" />
             </div>
             <div>
-              <p className="text-gray-600 text-sm font-medium">Total</p>
-              <p className="text-3xl font-bold text-gray-900">{totalCount}</p>
+              <p className="text-sm font-medium text-slate-400" style={{ color: 'var(--text-secondary)' }}>
+                Total
+              </p>
+              <p className="text-3xl font-bold text-slate-100" style={{ color: 'var(--text-main)' }}>
+                {totalCount}
+              </p>
             </div>
           </div>
         </div>
 
         {/* Action Bar */}
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-lg font-semibold text-gray-900">Historique des notifications</h2>
+          <h2 className="text-lg font-semibold text-slate-100" style={{ color: 'var(--text-main)' }}>
+            Historique des notifications
+          </h2>
           {unreadCount > 0 && (
             <button
               onClick={handleMarkAllAsRead}
@@ -196,16 +219,18 @@ export default function NotificationsPage() {
         {/* Notifications List */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
           </div>
         ) : error ? (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
+          <div className="rounded-lg p-4" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>
             {error}
           </div>
         ) : notifications.length === 0 ? (
-          <div className="bg-white rounded-lg shadow p-12 text-center">
-            <Bell className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500 text-lg">Aucune notification pour le moment</p>
+          <div className="rounded-lg p-12 text-center" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+            <Bell className="w-16 h-16 mx-auto mb-4" style={{ color: 'var(--text-sub)' }} />
+            <p className="text-lg text-slate-400" style={{ color: 'var(--text-secondary)' }}>
+              Aucune notification pour le moment
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -213,11 +238,12 @@ export default function NotificationsPage() {
               <div
                 key={notification.id}
                 onClick={() => handleNotificationClick(notification)}
-                className={`bg-white rounded-lg shadow p-4 flex items-start gap-4 cursor-pointer transition-colors duration-200 ${
+                className="rounded-lg p-4 flex items-start gap-4 cursor-pointer transition-colors duration-200"
+                style={
                   notification.isRead
-                    ? 'hover:bg-gray-50'
-                    : 'border-l-4 border-blue-600 bg-blue-50 hover:bg-blue-100'
-                }`}
+                    ? { background: 'var(--bg-card)', border: '1px solid var(--border-color)' }
+                    : { background: 'var(--bg-card-deep)', border: '1px solid var(--border-color)', borderLeft: '4px solid var(--accent)' }
+                }
               >
                 {/* Icon */}
                 <div className="flex-shrink-0 mt-1">
@@ -226,17 +252,21 @@ export default function NotificationsPage() {
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
-                  <p className={`text-sm font-semibold ${notification.isRead ? 'text-gray-700' : 'text-gray-900'}`}>
+                  <p className={`text-sm font-semibold ${notification.isRead ? 'text-slate-300' : 'text-slate-100'}`} style={{ color: 'var(--text-main)' }}>
                     {notification.title}
                   </p>
-                  <p className="text-sm text-gray-600 mt-1 line-clamp-2">{notification.message}</p>
+                  <p className="text-sm mt-1 line-clamp-2 text-slate-400" style={{ color: 'var(--text-secondary)' }}>
+                    {notification.message}
+                  </p>
                 </div>
 
                 {/* Time and Status */}
                 <div className="flex-shrink-0 text-right">
-                  <p className="text-xs text-gray-500">{getTimeAgo(notification.createdAt)}</p>
+                  <p className="text-xs text-slate-500" style={{ color: 'var(--text-secondary)' }}>
+                    {getTimeAgo(notification.createdAt)}
+                  </p>
                   {!notification.isRead && (
-                    <div className="w-2 h-2 rounded-full bg-blue-600 mt-2 ml-auto"></div>
+                    <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 ml-auto"></div>
                   )}
                 </div>
               </div>

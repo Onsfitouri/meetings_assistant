@@ -7,6 +7,7 @@ import { Recording } from './recording.entity';
 import { TranscriptSegment } from './transcript-segment.entity';
 import { MinioService } from '../minio/minio.service';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { SettingsModule } from '../settings/settings.module';
 
 @Module({
   imports: [
@@ -16,9 +17,11 @@ import { NotificationsModule } from '../notifications/notifications.module';
     BullModule.registerQueue({ name: 'semantic' }),
     BullModule.registerQueue({ name: 'vectorize' }),
     NotificationsModule,
+    SettingsModule,
   ],
   controllers: [RecordingsController],
   providers: [RecordingsService, MinioService],
   exports: [RecordingsService],
 })
 export class RecordingsModule { }
+
