@@ -105,16 +105,16 @@ export default function AssistantPage() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-100px)] max-w-5xl mx-auto">
+    <div className="flex flex-col h-[calc(100vh-100px)] max-w-5xl mx-auto" style={{ padding: '24px 32px' }}>
       
       {/* Header */}
       <div className="flex items-center justify-between mb-6 px-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+          <h1 className="text-2xl font-bold flex items-center gap-2" style={{ color: 'var(--text-main)' }}>
             <Sparkles className="w-6 h-6 text-blue-600" />
             Assistant Intelligent
           </h1>
-          <p className="text-sm text-gray-500">Posez des questions sur vos réunions passées</p>
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Posez des questions sur vos réunions passées</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs bg-blue-50 text-blue-600 px-3 py-1 rounded-full font-medium border border-blue-100">
@@ -124,7 +124,7 @@ export default function AssistantPage() {
       </div>
 
       {/* Main Chat Area */}
-      <div className="flex-1 overflow-hidden flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 mb-4">
+      <div className="flex-1 overflow-hidden flex flex-col rounded-2xl mb-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', boxShadow: '0 4px 24px rgba(0,0,0,0.1)' }}>
         
         {/* Messages List */}
         <div 
@@ -134,7 +134,7 @@ export default function AssistantPage() {
           {isFetchingHistory ? (
             <div className="flex flex-col items-center justify-center h-full space-y-3">
               <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-              <p className="text-sm text-gray-400">Chargement de votre historique...</p>
+              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Chargement de votre historique...</p>
             </div>
           ) : chats.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center max-w-md mx-auto space-y-4">
@@ -142,8 +142,8 @@ export default function AssistantPage() {
                 <Bot className="w-12 h-12 text-blue-600" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-gray-800">Commencez une conversation</h3>
-                <p className="text-sm text-gray-500 mt-2">
+                <h3 className="text-lg font-bold" style={{ color: 'var(--text-main)' }}>Commencez une conversation</h3>
+                <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
                   Essayez de demander : "Quelles ont été les décisions prises lors de la réunion avec le Client Alpha ?"
                 </p>
               </div>
@@ -158,8 +158,8 @@ export default function AssistantPage() {
                     <div className="bg-blue-600 text-white p-4 rounded-2xl rounded-tr-none shadow-md">
                       <p className="text-sm leading-relaxed">{chat.question}</p>
                     </div>
-                    <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center flex-shrink-0 mt-1">
-                      <User className="w-5 h-5 text-gray-600" />
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-1" style={{ background: '#334155' }}>
+                      <User className="w-5 h-5" style={{ color: 'var(--text-secondary)' }} />
                     </div>
                   </div>
                 </div>
@@ -170,10 +170,10 @@ export default function AssistantPage() {
                     <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 mt-1 border border-blue-200 shadow-sm">
                       <Bot className="w-5 h-5 text-blue-600" />
                     </div>
-                    <div className="bg-gray-50 border border-gray-100 p-5 rounded-2xl rounded-tl-none space-y-4 shadow-sm w-full">
+                    <div className="p-5 rounded-2xl rounded-tl-none space-y-4 w-full" style={{ background: 'var(--bg-card-deep)', border: '1px solid var(--border-color)', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
                       
                       {chat.status === 'pending' ? (
-                        <div className="flex items-center gap-3 text-gray-500 py-2">
+                        <div className="flex items-center gap-3 py-2" style={{ color: 'var(--text-secondary)' }}>
                           <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                           <span className="text-sm font-medium animate-pulse">L'IA analyse vos réunions...</span>
                         </div>
@@ -181,12 +181,12 @@ export default function AssistantPage() {
                         <p className="text-sm text-red-500 italic">Désolé, une erreur est survenue lors de la génération de la réponse.</p>
                       ) : (
                         <>
-                          <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{chat.answer}</p>
+                          <p className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: 'var(--text-main)' }}>{chat.answer}</p>
                           
                           {/* Sources Section */}
                           {chat.sources && chat.sources.length > 0 && (
-                            <div className="pt-4 border-t border-gray-200 mt-4">
-                              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                            <div className="pt-4 mt-4" style={{ borderTop: '1px solid var(--border-color)' }}>
+                              <p className="text-[10px] font-bold uppercase tracking-wider mb-3 flex items-center gap-2" style={{ color: 'var(--text-sub)' }}>
                                 <Info className="w-3 h-3" /> Sources consultées
                               </p>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -194,14 +194,15 @@ export default function AssistantPage() {
                                   <Link 
                                     key={idx}
                                     href={`/meeting/${source.recordingId}`}
-                                    className="flex items-center gap-3 p-2 bg-white rounded-lg border border-gray-100 hover:border-blue-300 hover:shadow-sm transition group"
+                                    className="flex items-center gap-3 p-2 rounded-lg transition group hover:shadow-md"
+                                    style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}
                                   >
-                                    <div className="p-1.5 bg-gray-50 rounded group-hover:bg-blue-50">
-                                      <Calendar className="w-3 h-3 text-gray-400 group-hover:text-blue-600" />
+                                    <div className="p-1.5 rounded" style={{ background: 'var(--bg-input)' }}>
+                                      <Calendar className="w-3 h-3" style={{ color: 'var(--text-sub)' }} />
                                     </div>
                                     <div className="flex-1 overflow-hidden">
-                                      <p className="text-[11px] font-bold text-gray-700 truncate">{source.speaker}</p>
-                                      <p className="text-[10px] text-gray-400">À {formatTime(source.startTime)}</p>
+                                      <p className="text-[11px] font-bold truncate" style={{ color: 'var(--text-main)' }}>{source.speaker}</p>
+                                      <p className="text-[10px]" style={{ color: 'var(--text-sub)' }}>À {formatTime(source.startTime)}</p>
                                     </div>
                                     <ExternalLink className="w-3 h-3 text-gray-300 group-hover:text-blue-400" />
                                   </Link>
@@ -220,7 +221,7 @@ export default function AssistantPage() {
         </div>
 
         {/* Input Form */}
-        <div className="p-4 border-t border-gray-100 bg-gray-50/50">
+        <div className="p-4" style={{ borderTop: '1px solid var(--border-color)', background: 'var(--bg-card-deep)' }}>
           <form onSubmit={handleSend} className="relative flex items-center">
             <input 
               type="text"
@@ -228,7 +229,8 @@ export default function AssistantPage() {
               onChange={(e) => setInput(e.target.value)}
               placeholder="Posez votre question ici..."
               disabled={isLoading}
-              className="w-full bg-white border border-gray-200 rounded-xl py-4 pl-6 pr-24 shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all disabled:opacity-50"
+              className="w-full rounded-xl py-4 pl-6 pr-24 outline-none transition-all disabled:opacity-50 focus:ring-2 focus:ring-blue-500"
+              style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)', boxShadow: '0 1px 4px rgba(0,0,0,0.1)' }}
             />
             <div className="absolute right-2 flex items-center gap-2">
                <button 
@@ -245,7 +247,7 @@ export default function AssistantPage() {
             </div>
           </form>
           <div className="mt-2 flex items-center justify-center gap-4">
-             <p className="text-[10px] text-gray-400 text-center">
+             <p className="text-[10px] text-center" style={{ color: '#475569' }}>
               L'IA utilise les données de vos réunions pour générer des réponses. Vérifiez les informations importantes.
             </p>
           </div>

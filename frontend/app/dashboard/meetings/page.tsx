@@ -185,14 +185,20 @@ export default function MeetingsLibraryPage() {
   const tabs = ['Toutes', 'Terminées', 'En cours', 'Planifiées'];
 
   return (
-    <div className="p-8 bg-gray-50 min-h-screen">
+    <div style={{ padding: '32px', background: 'var(--bg-page)', minHeight: '100vh' }}>
       {/* Header */}
       <div className="flex justify-between items-center mb-8">
         <div>
-          <h1 className="text-3xl font-bold text-gray-800">Bibliothèque de réunions</h1>
-          <p className="text-gray-500 mt-1">Retrouvez l'historique de vos réunions passées et à venir.</p>
+          <h1 className="text-3xl font-bold text-slate-100" style={{ color: 'var(--text-main)' }}>
+            Bibliothèque de réunions
+          </h1>
+          <p className="text-slate-400 mt-1" style={{ color: 'var(--text-secondary)' }}>
+            Retrouvez l'historique de vos réunions passées et à venir.
+          </p>
           {parsedDateQuery && (
-            <p className="text-sm text-blue-700 mt-2">Réunions du {dateQueryLabel}</p>
+            <p className="text-sm text-blue-400 mt-2" style={{ color: 'var(--text-tertiary)' }}>
+              Réunions du {dateQueryLabel}
+            </p>
           )}
         </div>
         <button 
@@ -205,22 +211,24 @@ export default function MeetingsLibraryPage() {
       </div>
 
       {/* Barre de recherche et Filtres avancés */}
-      <div className="mb-6 flex flex-col md:flex-row gap-4 items-center justify-between bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+      <div className="mb-6 flex flex-col md:flex-row gap-4 items-center justify-between p-4 rounded-xl"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
         <div className="relative w-full md:w-96">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Search className="h-5 w-5 text-gray-400" />
+            <Search className="h-5 w-5 text-slate-400" />
           </div>
           <input
             type="text"
             placeholder="Rechercher par titre ou équipe..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="block w-full pl-10 pr-10 py-2 border border-gray-200 rounded-lg leading-5 bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white sm:text-sm transition"
+            style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+            className="block w-full pl-10 pr-10 py-2 rounded-lg leading-5 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm transition"
           />
           {searchQuery && (
             <button 
               onClick={() => setSearchQuery('')}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200"
             >
               <X className="h-4 w-4" />
             </button>
@@ -230,11 +238,12 @@ export default function MeetingsLibraryPage() {
         <div className="flex items-center gap-3 w-full md:w-auto">
           <button 
             onClick={() => setIsAdvancedFiltersOpen(!isAdvancedFiltersOpen)}
-            className={`flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-medium transition ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition ${
               isAdvancedFiltersOpen 
-                ? 'bg-blue-50 border-blue-200 text-blue-700' 
-                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                ? 'bg-blue-600 bg-opacity-20 border border-blue-500 text-blue-400' 
+                : 'text-slate-300 hover:text-slate-100'
             }`}
+            style={!isAdvancedFiltersOpen ? { background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' } : {}}
           >
             <Filter className="w-4 h-4" />
             Filtres avancés
@@ -244,15 +253,19 @@ export default function MeetingsLibraryPage() {
 
       {/* Advanced Filters Dropdown */}
       {isAdvancedFiltersOpen && (
-        <div className="mb-6 p-5 bg-white rounded-xl shadow-sm border border-gray-200 animate-in fade-in slide-in-from-top-2">
+        <div className="mb-6 p-5 rounded-xl animate-in fade-in slide-in-from-top-2"
+          style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             {/* Date Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
+              <label className="block text-sm font-medium text-slate-300 mb-2" style={{ color: 'var(--text-secondary)' }}>
+                Date
+              </label>
               <select 
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+                className="w-full py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               >
                 <option value="all">Toutes les dates</option>
                 <option value="today">Aujourd'hui</option>
@@ -263,11 +276,14 @@ export default function MeetingsLibraryPage() {
 
             {/* Duration Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Durée</label>
+              <label className="block text-sm font-medium text-slate-300 mb-2" style={{ color: 'var(--text-secondary)' }}>
+                Durée
+              </label>
               <select 
                 value={durationFilter}
                 onChange={(e) => setDurationFilter(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+                className="w-full py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               >
                 <option value="all">Toutes les durées</option>
                 <option value="short">Courte (&lt; 30 min)</option>
@@ -278,11 +294,14 @@ export default function MeetingsLibraryPage() {
 
             {/* Participants Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Participants</label>
+              <label className="block text-sm font-medium text-slate-300 mb-2" style={{ color: 'var(--text-secondary)' }}>
+                Participants
+              </label>
               <select 
                 value={participantsFilter}
                 onChange={(e) => setParticipantsFilter(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+                className="w-full py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               >
                 <option value="all">Tous les nombres</option>
                 <option value="small">1 - 2 personnes</option>
@@ -293,11 +312,14 @@ export default function MeetingsLibraryPage() {
 
             {/* Tag Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Tag (Contexte)</label>
+              <label className="block text-sm font-medium text-slate-300 mb-2" style={{ color: 'var(--text-secondary)' }}>
+                Tag (Contexte)
+              </label>
               <select 
                 value={tagFilter}
                 onChange={(e) => setTagFilter(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 text-gray-700 py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+                className="w-full py-2 px-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               >
                 <option value="all">Tous les tags</option>
                 {allTags.map(tag => (
@@ -315,7 +337,7 @@ export default function MeetingsLibraryPage() {
                 setParticipantsFilter('all');
                 setTagFilter('all');
               }}
-              className="text-sm text-gray-500 hover:text-red-500 transition"
+              className="text-sm text-slate-400 hover:text-red-400 transition"
             >
               Réinitialiser les filtres
             </button>
@@ -324,7 +346,7 @@ export default function MeetingsLibraryPage() {
       )}
 
       {/* Tabs */}
-      <div className="mb-6 border-b border-gray-200">
+      <div className="mb-6" style={{ borderBottom: '1px solid var(--border-color)' }}>
         <nav className="flex gap-8" aria-label="Tabs">
           {tabs.map((tab) => {
             // Count using only the tab filter (ignoring text search for the tab counter to show total available per category)
@@ -341,12 +363,14 @@ export default function MeetingsLibraryPage() {
                 onClick={() => setActiveTab(tab)}
                 className={`py-4 px-1 border-b-2 font-medium text-sm transition ${
                   activeTab === tab
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    ? 'border-blue-500 text-blue-500'
+                    : 'border-transparent hover:border-slate-400'
                 }`}
+                style={{ color: activeTab === tab ? '#3b82f6' : 'var(--text-secondary)' }}
               >
                 {tab} 
-                <span className="ml-2 bg-gray-100 text-gray-600 py-0.5 px-2.5 rounded-full text-xs">
+                <span className="ml-2 py-0.5 px-2.5 rounded-full text-xs"
+                  style={{ background: 'var(--bg-card-deep)', color: 'var(--text-muted)', border: '1px solid var(--border-color)' }}>
                   {count}
                 </span>
               </button>
@@ -360,7 +384,7 @@ export default function MeetingsLibraryPage() {
         {isLoading ? (
             <div className="text-center py-10"><Loader2 className="animate-spin inline w-6 h-6 text-blue-500"/></div>
         ) : filteredMeetings.length === 0 ? (
-          <div className="text-center py-10 text-gray-400 bg-white rounded-lg border border-dashed">
+          <div className="text-center py-10 rounded-lg" style={{ color: 'var(--text-muted)', background: 'var(--bg-card)', border: '1px dashed var(--border-color)' }}>
             <Video className="w-10 h-10 mx-auto mb-2 opacity-50"/>
             <p>Aucune réunion trouvée dans cette catégorie.</p>
           </div>
@@ -369,26 +393,36 @@ export default function MeetingsLibraryPage() {
             <Link 
               key={meeting.id} 
               href={`/meeting/${meeting.id}`}
-              className="block bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:shadow-md hover:border-blue-200 transition group"
+              className="block p-6 rounded-xl hover:shadow-md transition group"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}
             >
               <div className="flex items-center justify-between">
                 {/* Partie Gauche : Titre & Équipe */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-3">
-                    <h3 className="text-lg font-bold text-gray-800 truncate">{meeting.title}</h3>
+                    <h3 className="text-lg font-bold text-slate-100 truncate" style={{ color: 'var(--text-main)' }}>
+                      {meeting.title}
+                    </h3>
                     {/* Badge Statut */}
                     <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${
                         meeting.status === 'processed' ? 'bg-green-100 text-green-700' :
                         meeting.status === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
-                        'bg-gray-100 text-gray-600'
-                    }`}>
+                        'bg-slate-100 text-slate-600'
+                    }`} style={{
+                        backgroundColor: meeting.status === 'processed' ? 'rgba(16,185,129,0.15)' :
+                          meeting.status === 'in_progress' ? 'rgba(245,158,11,0.15)' : 'var(--bg-card-deep)',
+                        color: meeting.status === 'processed' ? '#10b981' :
+                          meeting.status === 'in_progress' ? '#f59e0b' : 'var(--text-muted)',
+                    }}>
                         {meeting.status === 'processed' ? 'Terminée' : 
                          meeting.status === 'in_progress' ? 'En cours' : 
                          meeting.status === 'scheduled' ? 'Planifiée' : meeting.status}
                     </span>
                   </div>
-                  <p className="text-sm text-gray-500 mt-1">
-                    Équipe : <span className="font-medium text-gray-700">{meeting.team?.name || 'Aucune'}</span>
+                  <p className="text-sm text-slate-400 mt-1" style={{ color: 'var(--text-secondary)' }}>
+                    Équipe : <span className="font-medium text-slate-300" style={{ color: 'var(--text-secondary)' }}>
+                      {meeting.team?.name || 'Aucune'}
+                    </span>
                   </p>
                   {meeting.tags && meeting.tags.length > 0 && (
                     <div className="flex flex-wrap gap-2 mt-2">
@@ -405,7 +439,7 @@ export default function MeetingsLibraryPage() {
                 {/* Partie Droite : Métadonnées & Action */}
                 <div className="flex items-center gap-8 ml-4">
                   {/* Métadonnées */}
-                  <div className="hidden md:flex items-center gap-6 text-sm text-gray-500">
+                  <div className="hidden md:flex items-center gap-6 text-sm" style={{ color: 'var(--text-muted)' }}>
                     <div className="flex items-center gap-1.5">
                         <Clock className="w-4 h-4"/>
                         <span>{new Date(meeting.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
@@ -415,7 +449,7 @@ export default function MeetingsLibraryPage() {
                     {meeting.status === 'processed' && meeting.recording && (
                       <>
                         <div className="flex items-center gap-1.5">
-                            <span className="font-medium text-gray-700">{formatDuration(meeting.recording.duration)}</span>
+                            <span className="font-medium text-slate-300">{formatDuration(meeting.recording.duration)}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                             <Users className="w-4 h-4"/>
@@ -426,7 +460,7 @@ export default function MeetingsLibraryPage() {
                   </div>
 
                   {/* Action Icon */}
-                  <div className="text-gray-300 group-hover:text-blue-600 transition">
+                  <div style={{ color: 'var(--text-muted)', transition: 'color 0.2s' }} className="group-hover:text-blue-400">
                     <ChevronRight className="w-6 h-6" />
                   </div>
                 </div>

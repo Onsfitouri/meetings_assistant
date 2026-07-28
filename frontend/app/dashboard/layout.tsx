@@ -173,32 +173,68 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         ))}
       </div>
 
-      <div className="flex h-screen bg-gray-100">
-        {/* Sidebar */}
-        <aside className="w-64 bg-slate-900 text-white flex flex-col">
-          <div className="h-16 flex items-center justify-center border-b border-slate-700">
-            <h1 className="text-xl font-bold text-blue-400">MeetMind</h1>
+      <div style={{ display: 'flex', height: '100vh', background: 'var(--bg-page)' }}>
+        {/* Sidebar — always dark blue, never changes */}
+        <aside style={{
+          width: 256,
+          minWidth: 256,
+          background: 'linear-gradient(180deg, #0f172a 0%, #0c1426 100%)',
+          borderRight: '1px solid #1e3a5f',
+          display: 'flex',
+          flexDirection: 'column',
+          color: '#f1f5f9',
+          boxShadow: '4px 0 24px rgba(0,0,0,0.4)',
+        }}>
+          <div style={{ height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', borderBottom: '1px solid #1e3a5f', background: 'rgba(59,130,246,0.05)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 32, height: 32, borderRadius: 8, background: 'linear-gradient(135deg, #3b82f6, #6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(59,130,246,0.4)', fontSize: 16 }}>🧠</div>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, background: 'linear-gradient(135deg, #60a5fa, #818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>MeetMind</h1>
+            </div>
           </div>
 
-          <nav className="flex-1 p-4 space-y-2">
+          <nav style={{ flex: 1, padding: '12px 12px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
             {navItems.map((item) => {
               const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
               return (
                 <Link
                   key={item.name}
                   href={item.href}
-                  className={`flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-200 relative ${
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-lg'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '9px 14px', borderRadius: 10,
+                    textDecoration: 'none',
+                    fontSize: 13.5, fontWeight: isActive ? 600 : 400,
+                    background: isActive
+                      ? 'linear-gradient(135deg, rgba(59,130,246,0.3), rgba(99,102,241,0.2))'
+                      : 'transparent',
+                    color: isActive ? '#93c5fd' : '#94a3b8',
+                    borderLeft: isActive ? '3px solid #3b82f6' : '3px solid transparent',
+                    transition: 'all 0.15s ease',
+                    position: 'relative',
+                  }}
+                  onMouseEnter={e => {
+                    if (!isActive) {
+                      e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+                      e.currentTarget.style.color = '#e2e8f0';
+                    }
+                  }}
+                  onMouseLeave={e => {
+                    if (!isActive) {
+                      e.currentTarget.style.background = 'transparent';
+                      e.currentTarget.style.color = '#94a3b8';
+                    }
+                  }}
                 >
-                  <item.icon className="w-5 h-5" />
-                  <span>{item.name}</span>
+                  <item.icon style={{ width: 18, height: 18, flexShrink: 0 }} />
+                  <span style={{ flex: 1 }}>{item.name}</span>
 
-                  {/* Badge notifications non lues */}
                   {item.name === 'Notifications' && unreadCount > 0 && (
-                    <span className="ml-auto inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full animate-pulse">
+                    <span style={{
+                      minWidth: 20, height: 20, borderRadius: 10, padding: '0 6px',
+                      background: '#ef4444', color: '#fff',
+                      fontSize: 11, fontWeight: 700,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
@@ -208,32 +244,50 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </nav>
 
           {/* User Profile */}
-          <div className="p-4 border-t border-slate-700">
+          <div style={{ padding: '12px 16px', borderTop: '1px solid #1e3a5f' }}>
             <Link
               href="/dashboard/profile"
-              className="flex items-center gap-3 mb-4 px-2 rounded-lg hover:bg-slate-800 transition-colors py-1 no-underline"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10,
+                padding: '8px 10px', borderRadius: 10, textDecoration: 'none',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
             >
-              <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-full flex items-center justify-center font-bold text-sm shadow-lg">
+              <div style={{
+                width: 38, height: 38, borderRadius: '50%',
+                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontWeight: 700, fontSize: 13, color: '#fff', flexShrink: 0,
+                boxShadow: '0 4px 12px rgba(99,102,241,0.4)',
+              }}>
                 {user?.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || 'U'}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold truncate text-white">{user?.name}</p>
-                <p className="text-xs text-slate-400 truncate">{user?.role}</p>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#f1f5f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.name}</p>
+                <p style={{ margin: 0, fontSize: 11, color: '#64748b', textTransform: 'capitalize' }}>{user?.role}</p>
               </div>
-              <User className="w-4 h-4 text-slate-500 flex-shrink-0" />
+              <User style={{ width: 14, height: 14, color: '#475569', flexShrink: 0 }} />
             </Link>
             <button
               onClick={() => logout()}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 hover:bg-red-600 rounded-lg text-sm transition-colors"
+              style={{
+                width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                gap: 8, padding: '9px 16px', borderRadius: 10, fontSize: 13,
+                background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)',
+                color: '#f87171', cursor: 'pointer', transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = '#ef4444'; e.currentTarget.style.color = '#fff'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.1)'; e.currentTarget.style.color = '#f87171'; }}
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut style={{ width: 14, height: 14 }} />
               Déconnexion
             </button>
           </div>
         </aside>
 
-        {/* Main Content */}
-        <main className="flex-1 overflow-y-auto">
+        {/* Main Content — always dark */}
+        <main style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-page)', minHeight: '100vh' }}>
           {children}
         </main>
       </div>

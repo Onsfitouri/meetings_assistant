@@ -193,4 +193,8 @@ async validateOAuthLogin(profile: any): Promise<any> {
       throw e;
     }
   }
+
+  async disconnectMicrosoftCalendar(userId: string): Promise<void> {
+    await this.usersService.clearOutlookTokens(userId);
+  }
 }

@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis,
   ResponsiveContainer, LineChart, Line, XAxis, YAxis,
-  Tooltip, CartesianGrid, Legend, BarChart, Bar, Cell,
+  Tooltip, CartesianGrid, BarChart, Bar, Cell,
 } from 'recharts';
 import {
   FlaskConical, TrendingUp, Mic, FileText, Bot, RefreshCw,
   Activity, CheckCircle, AlertTriangle, Clock, Users, Zap,
+  Filter, Eye, Video, ChevronLeft, ChevronRight
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -34,12 +37,50 @@ interface DashboardData {
   recentScores: any[];
 }
 
+interface UserMeetingSummary {
+  recordingId: string;
+  meetingId: string | null;
+  meetingTitle: string;
+  meetingDate: string;
+  platform: string | null;
+  status: string;
+  transcriptionQuality: number | null;
+  transcriptionFluency: number | null;
+  speakersCount: number | null;
+  gini: number | null;
+  ttr: number | null;
+  rougeL: number | null;
+  rouge1: number | null;
+  semanticSimilarity: number | null;
+  summaryFaithfulness: number | null;
+  ragFaithfulness: number | null;
+  ragRelevance: number | null;
+  hallucinationRisk: number | null;
+  ragLatencyMs: number | null;
+  overallScore: number | null;
+  badge: 'excellent' | 'bon' | 'moyen' | 'na';
+  hasTranscriptionScore: boolean;
+  hasSummaryScore: boolean;
+  hasRagScore: boolean;
+  scoredAt: string | null;
+}
+
+interface TeamFilter {
+  id: string;
+  name: string;
+  meetingCount: number;
+}
+
 // ─── Utilitaires ──────────────────────────────────────────────────────────────
 const pct = (v: number | null | undefined) =>
   v != null ? `${(v * 100).toFixed(1)}%` : '—';
 
-const fmtDate = (d: string) =>
-  new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+const fmtDate = (d: string | null | undefined) => {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('fr-FR', {
+    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+};
 
 const qualityColor = (v: number | null | undefined) => {
   if (v == null) return '#64748b';
@@ -58,56 +99,55 @@ const qualityLabel = (v: number | null | undefined) => {
 const qualityIcon = (v: number | null | undefined) => {
   if (v == null) return <Activity size={14} />;
   if (v >= 0.8) return <CheckCircle size={14} />;
-  if (v >= 0.6) return <AlertTriangle size={14} />;
   return <AlertTriangle size={14} />;
 };
 
-// ─── Sous-composants ──────────────────────────────────────────────────────────
-
+// ─── Sous-composants UI ───────────────────────────────────────────────────────
 function KpiCard({
-  icon, label, value, sub, color = '#6366f1', trend,
+  icon, label, value, sub, color = '#6366f1',
 }: {
   icon: React.ReactNode; label: string; value: string;
-  sub?: string; color?: string; trend?: 'up' | 'down' | 'neutral';
+  sub?: string; color?: string;
 }) {
   return (
     <div style={{
-      background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-      border: '1px solid #334155',
+      background: 'var(--bg-card)',
+      border: '1px solid var(--border-color)',
+      borderLeft: `4px solid ${color}`,
       borderRadius: 16,
       padding: '20px 24px',
       display: 'flex', flexDirection: 'column', gap: 10,
       position: 'relative', overflow: 'hidden',
       transition: 'transform 0.2s, box-shadow 0.2s',
+      boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
     }}
       onMouseEnter={e => {
         (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)';
-        (e.currentTarget as HTMLDivElement).style.boxShadow = `0 8px 32px ${color}30`;
+        (e.currentTarget as HTMLDivElement).style.boxShadow = `0 8px 24px ${color}25`;
       }}
       onMouseLeave={e => {
         (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)';
-        (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
+        (e.currentTarget as HTMLDivElement).style.boxShadow = '0 2px 8px rgba(0,0,0,0.06)';
       }}
     >
-      {/* Glow accent */}
       <div style={{
         position: 'absolute', top: 0, right: 0, width: 80, height: 80,
-        background: `radial-gradient(circle, ${color}20 0%, transparent 70%)`,
+        background: `radial-gradient(circle, ${color}12 0%, transparent 70%)`,
         borderRadius: '0 16px 0 80px',
       }} />
       <div style={{
         width: 40, height: 40, borderRadius: 12,
-        background: `${color}20`, display: 'flex',
+        background: `${color}15`, display: 'flex',
         alignItems: 'center', justifyContent: 'center', color,
       }}>
         {icon}
       </div>
       <div>
-        <p style={{ margin: 0, fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>{label}</p>
-        <p style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: '#f1f5f9', lineHeight: 1.1 }}>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>{label}</p>
+        <p style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.1 }}>
           {value}
         </p>
-        {sub && <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>{sub}</p>}
+        {sub && <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>{sub}</p>}
       </div>
     </div>
   );
@@ -122,7 +162,7 @@ function ScoreGauge({ value, label, color }: { value: number | null; label: stri
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
       <svg width={90} height={90} viewBox="0 0 90 90">
-        <circle cx={45} cy={45} r={r} fill="none" stroke="#1e293b" strokeWidth={8} />
+        <circle cx={45} cy={45} r={r} fill="none" stroke="var(--border-subtle)" strokeWidth={8} />
         <circle
           cx={45} cy={45} r={r} fill="none"
           stroke={color} strokeWidth={8}
@@ -131,11 +171,11 @@ function ScoreGauge({ value, label, color }: { value: number | null; label: stri
           transform="rotate(-90 45 45)"
           style={{ transition: 'stroke-dasharray 0.8s ease' }}
         />
-        <text x={45} y={49} textAnchor="middle" fontSize={15} fontWeight={800} fill="#f1f5f9">
+        <text x={45} y={49} textAnchor="middle" fontSize={15} fontWeight={800} fill="var(--text-main)">
           {value != null ? `${pctVal}%` : '—'}
         </text>
       </svg>
-      <p style={{ margin: 0, fontSize: 11, color: '#94a3b8', textAlign: 'center', maxWidth: 80 }}>{label}</p>
+      <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', maxWidth: 80 }}>{label}</p>
     </div>
   );
 }
@@ -145,18 +185,19 @@ function SectionCard({ title, icon, children, color = '#6366f1' }: {
 }) {
   return (
     <div style={{
-      background: '#1e293b', border: '1px solid #334155',
+      background: 'var(--bg-card)', border: '1px solid var(--border-color)',
       borderRadius: 16, padding: 24,
+      boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
         <div style={{
           width: 32, height: 32, borderRadius: 8,
-          background: `${color}20`, display: 'flex',
+          background: `${color}15`, display: 'flex',
           alignItems: 'center', justifyContent: 'center', color,
         }}>
           {icon}
         </div>
-        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#f1f5f9' }}>{title}</h3>
+        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-main)' }}>{title}</h3>
       </div>
       {children}
     </div>
@@ -168,12 +209,11 @@ function ScoreRow({ label, value, tooltip }: { label: string; value: number | nu
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 0', borderBottom: '1px solid #0f172a',
+      padding: '8px 0', borderBottom: '1px solid var(--border-subtle)',
     }} title={tooltip}>
-      <span style={{ fontSize: 13, color: '#94a3b8' }}>{label}</span>
+      <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{label}</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {/* Mini progress bar */}
-        <div style={{ width: 80, height: 6, background: '#0f172a', borderRadius: 3, overflow: 'hidden' }}>
+        <div style={{ width: 80, height: 6, background: 'var(--bg-card-deep)', borderRadius: 3, overflow: 'hidden' }}>
           <div style={{
             height: '100%', width: `${value != null ? value * 100 : 0}%`,
             background: `linear-gradient(90deg, ${c}80, ${c})`,
@@ -188,29 +228,60 @@ function ScoreRow({ label, value, tooltip }: { label: string; value: number | nu
   );
 }
 
-const RADAR_COLORS = ['#6366f1', '#10b981', '#f59e0b'];
-
 // ─── Page principale ───────────────────────────────────────────────────────────
 export default function ScoringPage() {
+  const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'transcription' | 'summary' | 'rag'>('overview');
+  const [myMeetings, setMyMeetings] = useState<UserMeetingSummary[]>([]);
+  const [teams, setTeams] = useState<TeamFilter[]>([]);
+  const [selectedTeamId, setSelectedTeamId] = useState<string>('');
+  const [userRole, setUserRole] = useState<string>('');
 
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'overview' | 'my_meetings' | 'transcription' | 'summary' | 'rag'>('overview');
+
+  // Pagination pour "Mes Réunions"
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+
+  // Charger profil utilisateur (rôle) et équipes si admin
+  useEffect(() => {
+    async function initUser() {
+      try {
+        const meRes = await api.get('/auth/me');
+        setUserRole(meRes.data.role);
+        if (meRes.data.role === 'admin') {
+          const teamsRes = await api.get('/scoring/teams');
+          setTeams(teamsRes.data);
+        }
+      } catch (err) {
+        console.error('Error fetching user profile:', err);
+      }
+    }
+    initUser();
+  }, []);
+
+  // Chargement du dashboard et des réunions de l'utilisateur
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/scoring/dashboard');
-      setData(res.data);
+      const url = selectedTeamId ? `/scoring/dashboard?teamId=${selectedTeamId}` : '/scoring/dashboard';
+      const [dashRes, myRes] = await Promise.all([
+        api.get(url),
+        api.get('/scoring/my-recordings'),
+      ]);
+      setData(dashRes.data);
+      setMyMeetings(myRes.data);
     } catch (e) {
-      console.error('Scoring dashboard error:', e);
+      console.error('Scoring load error:', e);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedTeamId]);
 
   useEffect(() => { load(); }, [load]);
 
-  // ── Données pour le radar chart global ──────────────────────────────────
+  // Données Radar
   const radarData = data ? [
     { metric: 'Qualité\nTranscription', value: data.transcription.avgOverallQuality ?? 0 },
     { metric: 'Fidélité\nRésumé', value: data.summary.avgFaithfulness ?? 0 },
@@ -220,14 +291,14 @@ export default function ScoringPage() {
     { metric: 'Similarité\nSém.', value: data.summary.avgSemanticSimilarity ?? 0 },
   ] : [];
 
-  // ── Timeline reformatée ──────────────────────────────────────────────────
+  // Timeline
   const timelineData = data?.timeline?.map(t => ({
     date: fmtDate(t.date),
     type: t.type,
     score: t.overallQuality != null ? parseFloat((t.overallQuality * 100).toFixed(1)) : null,
   })) ?? [];
 
-  // ── Score global moyen ──────────────────────────────────────────────────
+  // Score global
   const globalScore = data ? (() => {
     const vals = [
       data.transcription.avgOverallQuality,
@@ -237,8 +308,16 @@ export default function ScoringPage() {
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   })() : null;
 
+  // Calcul pagination
+  const totalPages = Math.ceil(myMeetings.length / pageSize) || 1;
+  const paginatedMeetings = myMeetings.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
   const tabs = [
     { id: 'overview', label: 'Vue globale', icon: <Activity size={14} /> },
+    { id: 'my_meetings', label: `Mes Réunions (${myMeetings.length})`, icon: <Video size={14} /> },
     { id: 'transcription', label: 'Transcription & Diarisation', icon: <Mic size={14} /> },
     { id: 'summary', label: 'Résumé & Points clés', icon: <FileText size={14} /> },
     { id: 'rag', label: 'RAG Assistant', icon: <Bot size={14} /> },
@@ -247,12 +326,12 @@ export default function ScoringPage() {
   return (
     <div style={{
       minHeight: '100vh',
-      background: 'linear-gradient(135deg, #0f172a 0%, #0c1a2e 100%)',
+      background: 'var(--bg-page)',
       padding: '32px',
       fontFamily: "'Inter', 'Segoe UI', sans-serif",
     }}>
       {/* ── Header ───────────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{
             width: 48, height: 48, borderRadius: 14,
@@ -263,29 +342,52 @@ export default function ScoringPage() {
             <FlaskConical size={24} color="white" />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#f1f5f9' }}>
-              Évaluation IA
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: 'var(--text-main)' }}>
+              Évaluation & Scoring IA
             </h1>
-            <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748b' }}>
-              KPIs scientifiques — Transcription · Résumé · RAG
+            <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              KPIs scientifiques — Groq/LLaMA 3 (juge) · Mistral (embed) · ROUGE
             </p>
           </div>
         </div>
-        <button
-          onClick={load}
-          disabled={loading}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            padding: '10px 18px', borderRadius: 10,
-            background: loading ? '#334155' : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-            border: 'none', color: 'white', fontSize: 13, fontWeight: 600,
-            cursor: loading ? 'not-allowed' : 'pointer',
-            transition: 'opacity 0.2s',
-          }}
-        >
-          <RefreshCw size={14} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
-          {loading ? 'Chargement…' : 'Actualiser'}
-        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {/* Filtre d'équipe pour l'Admin */}
+          {userRole === 'admin' && teams.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-input)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: 10 }}>
+              <Filter size={14} color="var(--text-muted)" />
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Équipe:</span>
+              <select
+                value={selectedTeamId}
+                onChange={e => { setSelectedTeamId(e.target.value); setCurrentPage(1); }}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-main)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+              >
+                <option value="" style={{ background: 'var(--bg-card)' }}>Toutes les équipes</option>
+                {teams.map(t => (
+                  <option key={t.id} value={t.id} style={{ background: 'var(--bg-card)' }}>
+                    {t.name} ({t.meetingCount} réunions)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            onClick={load}
+            disabled={loading}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8,
+              padding: '10px 18px', borderRadius: 10,
+              background: loading ? '#334155' : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+              border: 'none', color: 'white', fontSize: 13, fontWeight: 600,
+              cursor: loading ? 'not-allowed' : 'pointer',
+              transition: 'opacity 0.2s',
+            }}
+          >
+            <RefreshCw size={14} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
+            {loading ? 'Chargement…' : 'Actualiser'}
+          </button>
+        </div>
       </div>
 
       <style>{`
@@ -302,12 +404,12 @@ export default function ScoringPage() {
         </div>
       ) : !data ? (
         <div style={{
-          background: '#1e293b', border: '1px solid #334155', borderRadius: 16,
+          background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16,
           padding: 48, textAlign: 'center', color: '#64748b',
         }}>
-          <FlaskConical size={48} style={{ marginBottom: 12, opacity: 0.5 }} />
-          <p style={{ fontSize: 16, fontWeight: 600, color: '#94a3b8' }}>Aucune donnée de scoring disponible</p>
-          <p style={{ fontSize: 13 }}>Les scores seront générés automatiquement après traitement des réunions.</p>
+          <FlaskConical size={48} style={{ marginBottom: 12, opacity: 0.4, color: '#94a3b8' }} />
+          <p style={{ fontSize: 16, fontWeight: 600, color: '#475569' }}>Aucune donnée de scoring disponible</p>
+          <p style={{ fontSize: 13, color: '#94a3b8' }}>Les scores seront générés automatiquement après traitement des réunions.</p>
         </div>
       ) : (
         <div style={{ animation: 'fadeIn 0.4s ease' }}>
@@ -316,7 +418,7 @@ export default function ScoringPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
             <KpiCard
               icon={<TrendingUp size={20} />}
-              label="Score IA Global"
+              label="Score IA Moyenne"
               value={globalScore != null ? `${(globalScore * 100).toFixed(0)}%` : '—'}
               sub={qualityLabel(globalScore)}
               color={qualityColor(globalScore)}
@@ -351,13 +453,13 @@ export default function ScoringPage() {
             />
           </div>
 
-          {/* ── Tabs ────────────────────────────────────────────────────── */}
-          <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: '#1e293b', padding: 4, borderRadius: 12, width: 'fit-content' }}>
+          {/* ── Tabs Navigation ────────────────────────────────────────── */}
+          <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: '#f1f5f9', padding: 4, borderRadius: 12, width: 'fit-content', flexWrap: 'wrap', border: '1px solid #e2e8f0' }}>
             {tabs.map(tab => (
               <button
                 key={tab.id}
                 id={`scoring-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => setActiveTab(tab.id as any)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
                   padding: '8px 16px', borderRadius: 8, border: 'none',
@@ -377,8 +479,6 @@ export default function ScoringPage() {
           {/* ══ TAB : Vue globale ════════════════════════════════════════ */}
           {activeTab === 'overview' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-
-              {/* Radar chart multi-KPI */}
               <SectionCard title="Radar multi-KPI" icon={<Activity size={16} />} color="#6366f1">
                 {radarData.some(d => d.value > 0) ? (
                   <ResponsiveContainer width="100%" height={260}>
@@ -407,7 +507,6 @@ export default function ScoringPage() {
                 )}
               </SectionCard>
 
-              {/* Timeline des scores */}
               <SectionCard title="Évolution des scores" icon={<TrendingUp size={16} />} color="#10b981">
                 {timelineData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={260}>
@@ -434,95 +533,203 @@ export default function ScoringPage() {
                 )}
               </SectionCard>
 
-              {/* Synthèse Transcription */}
               <SectionCard title="Résumé Transcription & Diarisation" icon={<Mic size={16} />} color="#6366f1">
                 <div style={{ display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 16 }}>
                   <ScoreGauge value={data.transcription.avgOverallQuality} label="Qualité globale" color="#6366f1" />
                   <ScoreGauge value={data.transcription.avgFluency} label="Fluidité" color="#8b5cf6" />
                   <ScoreGauge value={data.transcription.avgCompleteness} label="Complétude" color="#a78bfa" />
                 </div>
-                <div style={{ marginTop: 16, padding: '10px 14px', background: '#0f172a', borderRadius: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 12, color: '#64748b' }}>TTR moyen (richesse lexicale)</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>{pct(data.transcription.avgTtr)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                    <span style={{ fontSize: 12, color: '#64748b' }}>Gini speakers (0=équitable)</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>{data.transcription.avgGini?.toFixed(3) ?? '—'}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                    <span style={{ fontSize: 12, color: '#64748b' }}>Speakers moy. / réunion</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>{data.transcription.avgSpeakersCount?.toFixed(1) ?? '—'}</span>
-                  </div>
-                </div>
               </SectionCard>
 
-              {/* Synthèse RAG */}
               <SectionCard title="Résumé RAG / Assistant" icon={<Bot size={16} />} color="#f59e0b">
                 <div style={{ display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 16 }}>
                   <ScoreGauge value={data.rag.avgAnswerFaithfulness} label="Fidélité sources" color="#f59e0b" />
                   <ScoreGauge value={data.rag.avgAnswerRelevance} label="Pertinence" color="#fb923c" />
                   <ScoreGauge value={data.rag.avgContextRelevance} label="Contexte récupéré" color="#fbbf24" />
                 </div>
-                <div style={{ marginTop: 16, padding: '10px 14px', background: '#0f172a', borderRadius: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 12, color: '#64748b' }}>Risque hallucination</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: qualityColor(data.rag.avgHallucinationRisk ? 1 - data.rag.avgHallucinationRisk : null) }}>
-                      {pct(data.rag.avgHallucinationRisk)}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                    <span style={{ fontSize: 12, color: '#64748b' }}>Latence moyenne</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>
-                      {data.rag.avgLatencyMs != null ? `${Math.round(data.rag.avgLatencyMs)} ms` : '—'}
-                    </span>
-                  </div>
-                </div>
               </SectionCard>
             </div>
+          )}
+
+          {/* ══ TAB : Mes Réunions (avec Pagination) ═════════════════════ */}
+          {activeTab === 'my_meetings' && (
+            <SectionCard title="Mes Réunions — Résultats & Badges IA" icon={<Video size={16} />} color="#6366f1">
+              {myMeetings.length === 0 ? (
+                <p style={{ color: '#64748b', textAlign: 'center', padding: 30 }}>
+                  Aucune réunion scorée pour votre compte / équipe.
+                </p>
+              ) : (
+                <>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid #334155', color: '#64748b', textAlign: 'left' }}>
+                          <th style={{ padding: '10px 14px' }}>Réunion</th>
+                          <th style={{ padding: '10px 14px' }}>Date</th>
+                          <th style={{ padding: '10px 14px' }}>Score Global</th>
+                          <th style={{ padding: '10px 14px' }}>Transcription</th>
+                          <th style={{ padding: '10px 14px' }}>Résumé (ROUGE-L / Fidélité)</th>
+                          <th style={{ padding: '10px 14px' }}>RAG Fidélité</th>
+                          <th style={{ padding: '10px 14px', textAlign: 'right' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedMeetings.map((item) => {
+                          const badgeColor =
+                            item.badge === 'excellent' ? '#10b981' :
+                            item.badge === 'bon' ? '#f59e0b' :
+                            item.badge === 'moyen' ? '#ef4444' : '#64748b';
+
+                          const badgeLabel =
+                            item.badge === 'excellent' ? '🟢 Excellent' :
+                            item.badge === 'bon' ? '🟡 Bon' :
+                            item.badge === 'moyen' ? '🔴 À améliorer' : '⚪ En attente';
+
+                          return (
+                            <tr key={item.recordingId} style={{ borderBottom: '1px solid #0f172a' }}>
+                              <td style={{ padding: '12px 14px' }}>
+                                <p style={{ margin: 0, fontWeight: 700, color: 'var(--text-main)' }}>{item.meetingTitle}</p>
+                                {item.platform && (
+                                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{item.platform}</span>
+                                )}
+                              </td>
+                              <td style={{ padding: '12px 14px', color: 'var(--text-muted)', fontSize: 12 }}>
+                                {fmtDate(item.meetingDate)}
+                              </td>
+                              <td style={{ padding: '12px 14px' }}>
+                                <span style={{
+                                  padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700,
+                                  background: `${badgeColor}20`, color: badgeColor, border: `1px solid ${badgeColor}40`,
+                                }}>
+                                  {badgeLabel} ({item.overallScore ? `${(item.overallScore * 100).toFixed(0)}%` : '—'})
+                                </span>
+                              </td>
+                              <td style={{ padding: '12px 14px', color: '#94a3b8' }}>
+                                {item.hasTranscriptionScore ? (
+                                  <div>
+                                    <span style={{ fontWeight: 700, color: qualityColor(item.transcriptionQuality) }}>
+                                      {pct(item.transcriptionQuality)}
+                                    </span>
+                                    <div style={{ fontSize: 11, color: '#64748b' }}>TTR: {pct(item.ttr)}</div>
+                                  </div>
+                                ) : '—'}
+                              </td>
+                              <td style={{ padding: '12px 14px', color: '#94a3b8' }}>
+                                {item.hasSummaryScore ? (
+                                  <div>
+                                    <span style={{ fontWeight: 700, color: '#10b981' }}>ROUGE-L: {pct(item.rougeL)}</span>
+                                    <div style={{ fontSize: 11, color: '#64748b' }}>Fidélité: {pct(item.summaryFaithfulness)}</div>
+                                  </div>
+                                ) : '—'}
+                              </td>
+                              <td style={{ padding: '12px 14px', color: '#94a3b8' }}>
+                                {item.hasRagScore ? (
+                                  <span style={{ fontWeight: 700, color: '#f59e0b' }}>
+                                    {pct(item.ragFaithfulness)}
+                                  </span>
+                                ) : '—'}
+                              </td>
+                              <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                                <Link
+                                  href={`/dashboard/scoring/${item.recordingId}`}
+                                  style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                                    padding: '6px 12px', borderRadius: 8, background: '#334155',
+                                    border: 'none', color: '#f1f5f9', fontSize: 12, fontWeight: 600,
+                                    textDecoration: 'none', transition: 'background 0.2s',
+                                  }}
+                                >
+                                  <Eye size={14} /> Page KPIs
+                                </Link>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Contrôles de Pagination (Best Practice) */}
+                  <div style={{
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    marginTop: 20, paddingTop: 16, borderTop: '1px solid #334155', flexWrap: 'wrap', gap: 12,
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: '#64748b', fontSize: 12 }}>
+                      <span>Afficher</span>
+                      <select
+                        value={pageSize}
+                        onChange={e => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                        style={{
+                          background: '#0f172a', border: '1px solid #334155', color: '#f1f5f9',
+                          borderRadius: 6, padding: '4px 8px', fontSize: 12, cursor: 'pointer', outline: 'none',
+                        }}
+                      >
+                        <option value={5}>5 réunions</option>
+                        <option value={10}>10 réunions</option>
+                        <option value={20}>20 réunions</option>
+                      </select>
+                      <span>
+                        sur <strong>{myMeetings.length}</strong> réunion(s) au total
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
+                        disabled={currentPage === 1}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 4,
+                          padding: '6px 12px', borderRadius: 8, background: '#0f172a',
+                          border: '1px solid #334155', color: currentPage === 1 ? '#475569' : '#f1f5f9',
+                          fontSize: 12, fontWeight: 600, cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <ChevronLeft size={14} /> Précédent
+                      </button>
+
+                      <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, padding: '0 8px' }}>
+                        Page {currentPage} sur {totalPages}
+                      </span>
+
+                      <button
+                        onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
+                        disabled={currentPage === totalPages}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 4,
+                          padding: '6px 12px', borderRadius: 8, background: '#0f172a',
+                          border: '1px solid #334155', color: currentPage === totalPages ? '#475569' : '#f1f5f9',
+                          fontSize: 12, fontWeight: 600, cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        Suivant <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </SectionCard>
           )}
 
           {/* ══ TAB : Transcription ══════════════════════════════════════ */}
           {activeTab === 'transcription' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-              <SectionCard title="Qualité ASR (LLM-as-Judge)" icon={<Mic size={16} />} color="#6366f1">
-                <ScoreRow label="Fluidité de la transcription" value={data.transcription.avgFluency} tooltip="Naturalité et continuité du texte transcrit" />
-                <ScoreRow label="Complétude" value={data.transcription.avgCompleteness} tooltip="Proportion des paroles capturées" />
-                <ScoreRow label="Cohérence" value={data.transcription.avgCoherence} tooltip="Logique du discours transcrit" />
-                <ScoreRow label="Qualité globale" value={data.transcription.avgOverallQuality} tooltip="Score synthétique du juge LLM" />
-                <div style={{ marginTop: 12, padding: '8px 12px', background: '#0f172a', borderRadius: 8 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                    <strong style={{ color: '#94a3b8' }}>Méthode :</strong> LLM-as-Judge via Mistral Large (0→1), sans transcription de référence humaine.
-                  </p>
-                </div>
+              <SectionCard title="Qualité ASR (LLM-as-Judge via Groq / LLaMA 3)" icon={<Mic size={16} />} color="#6366f1">
+                <ScoreRow label="Fluidité de la transcription" value={data.transcription.avgFluency} />
+                <ScoreRow label="Complétude" value={data.transcription.avgCompleteness} />
+                <ScoreRow label="Cohérence" value={data.transcription.avgCoherence} />
+                <ScoreRow label="Qualité globale" value={data.transcription.avgOverallQuality} />
               </SectionCard>
 
               <SectionCard title="Richesse Lexicale & Diarisation" icon={<Users size={16} />} color="#8b5cf6">
                 <div style={{ display: 'flex', justifyContent: 'space-around', marginBottom: 16 }}>
                   <div style={{ textAlign: 'center' }}>
-                    <p style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#8b5cf6' }}>
-                      {pct(data.transcription.avgTtr)}
-                    </p>
+                    <p style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#8b5cf6' }}>{pct(data.transcription.avgTtr)}</p>
                     <p style={{ margin: '4px 0 0', fontSize: 11, color: '#64748b' }}>TTR moyen</p>
                   </div>
                   <div style={{ textAlign: 'center' }}>
-                    <p style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#a78bfa' }}>
-                      {data.transcription.avgSpeakersCount?.toFixed(1) ?? '—'}
-                    </p>
+                    <p style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#a78bfa' }}>{data.transcription.avgSpeakersCount?.toFixed(1) ?? '—'}</p>
                     <p style={{ margin: '4px 0 0', fontSize: 11, color: '#64748b' }}>Speakers / réunion</p>
                   </div>
-                  <div style={{ textAlign: 'center' }}>
-                    <p style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#c4b5fd' }}>
-                      {data.transcription.avgGini?.toFixed(3) ?? '—'}
-                    </p>
-                    <p style={{ margin: '4px 0 0', fontSize: 11, color: '#64748b' }}>Gini (équilibre)</p>
-                  </div>
-                </div>
-                <div style={{ padding: '10px 14px', background: '#0f172a', borderRadius: 8 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                    <strong style={{ color: '#94a3b8' }}>TTR</strong> (Type-Token Ratio) : 1.0 = vocabulaire entièrement unique, 0 = répétitions totales.<br />
-                    <strong style={{ color: '#94a3b8' }}>Gini</strong> : 0 = tous parlent également, 1 = un seul locuteur domine.
-                  </p>
                 </div>
               </SectionCard>
             </div>
@@ -542,10 +749,7 @@ export default function ScoringPage() {
                       <CartesianGrid strokeDasharray="3 3" stroke="#0f172a" />
                       <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 12 }} />
                       <YAxis domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={v => `${v}%`} />
-                      <Tooltip
-                        contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8 }}
-                        formatter={(v: any) => [`${v}%`]}
-                      />
+                      <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 8 }} />
                       <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                         {['#10b981', '#059669', '#047857'].map((c, i) => (
                           <Cell key={i} fill={c} />
@@ -554,20 +758,13 @@ export default function ScoringPage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-                <div style={{ padding: '10px 14px', background: '#0f172a', borderRadius: 8 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                    <strong style={{ color: '#94a3b8' }}>ROUGE</strong> (Lin, 2004) mesure le chevauchement n-gram entre le résumé généré et la transcription source. ROUGE-L capture la plus longue sous-séquence commune.
-                  </p>
-                </div>
               </SectionCard>
 
-              <SectionCard title="Évaluation LLM-as-Judge" icon={<CheckCircle size={16} />} color="#10b981">
-                <ScoreRow label="Fidélité aux sources" value={data.summary.avgFaithfulness} tooltip="Le résumé reflète-t-il fidèlement la transcription ?" />
-                <ScoreRow label="Cohérence narrative" value={data.summary.avgCoherence} tooltip="Le résumé est-il logiquement structuré ?" />
-                <ScoreRow label="Couverture des sujets" value={data.summary.avgCoverage} tooltip="Les sujets principaux sont-ils tous couverts ?" />
-                <ScoreRow label="Concision" value={data.summary.avgConciseness} tooltip="Le résumé est-il suffisamment condensé ?" />
-                <ScoreRow label="Pertinence points clés" value={data.summary.avgKeyPointsRelevance} tooltip="Les key_points correspondent-ils aux sujets discutés ?" />
-                <ScoreRow label="Similarité sémantique" value={data.summary.avgSemanticSimilarity} tooltip="Cosine similarity via Mistral Embeddings (remplace BERTScore)" />
+              <SectionCard title="Évaluation LLM-as-Judge (Groq LLaMA 3)" icon={<CheckCircle size={16} />} color="#10b981">
+                <ScoreRow label="Fidélité aux sources" value={data.summary.avgFaithfulness} />
+                <ScoreRow label="Cohérence narrative" value={data.summary.avgCoherence} />
+                <ScoreRow label="Couverture des sujets" value={data.summary.avgCoverage} />
+                <ScoreRow label="Similarité sémantique" value={data.summary.avgSemanticSimilarity} />
               </SectionCard>
             </div>
           )}
@@ -576,33 +773,9 @@ export default function ScoringPage() {
           {activeTab === 'rag' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
               <SectionCard title="KPIs RAGAS-inspired" icon={<Bot size={16} />} color="#f59e0b">
-                <ScoreRow label="Pertinence du contexte récupéré" value={data.rag.avgContextRelevance} tooltip="Cosine similarity question↔chunks ChromaDB" />
-                <ScoreRow label="Fidélité de la réponse" value={data.rag.avgAnswerFaithfulness} tooltip="La réponse se base-t-elle sur les sources ?" />
-                <ScoreRow label="Pertinence de la réponse" value={data.rag.avgAnswerRelevance} tooltip="La réponse répond-elle bien à la question ?" />
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '8px 0', borderBottom: '1px solid #0f172a',
-                }}>
-                  <span style={{ fontSize: 13, color: '#94a3b8' }}>Risque hallucination</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ width: 80, height: 6, background: '#0f172a', borderRadius: 3, overflow: 'hidden' }}>
-                      <div style={{
-                        height: '100%',
-                        width: `${(data.rag.avgHallucinationRisk ?? 0) * 100}%`,
-                        background: 'linear-gradient(90deg, #ef444480, #ef4444)',
-                        borderRadius: 3, transition: 'width 0.8s ease',
-                      }} />
-                    </div>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#ef4444', minWidth: 42, textAlign: 'right' }}>
-                      {pct(data.rag.avgHallucinationRisk)}
-                    </span>
-                  </div>
-                </div>
-                <div style={{ padding: '10px 14px', background: '#0f172a', borderRadius: 8, marginTop: 12 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                    <strong style={{ color: '#94a3b8' }}>Framework :</strong> Inspiré de RAGAS (Es et al., 2023). Risque hallucination bas = bonne ancrage aux sources.
-                  </p>
-                </div>
+                <ScoreRow label="Pertinence du contexte récupéré" value={data.rag.avgContextRelevance} />
+                <ScoreRow label="Fidélité de la réponse" value={data.rag.avgAnswerFaithfulness} />
+                <ScoreRow label="Pertinence de la réponse" value={data.rag.avgAnswerRelevance} />
               </SectionCard>
 
               <SectionCard title="Performance & Latence" icon={<Clock size={16} />} color="#8b5cf6">
@@ -614,19 +787,6 @@ export default function ScoringPage() {
                   <p style={{ margin: '8px 0 0', fontSize: 13, color: '#64748b' }}>
                     Latence moyenne end-to-end
                   </p>
-                  <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center', gap: 24 }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <p style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#94a3b8' }}>
-                        {data.totals.ragChats}
-                      </p>
-                      <p style={{ margin: '4px 0 0', fontSize: 11, color: '#64748b' }}>Échanges évalués</p>
-                    </div>
-                  </div>
-                </div>
-                <div style={{ padding: '10px 14px', background: '#0f172a', borderRadius: 8 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                    La latence inclut : retrieval ChromaDB + construction du contexte + appel Mistral Large + callback NestJS.
-                  </p>
                 </div>
               </SectionCard>
             </div>
@@ -635,12 +795,12 @@ export default function ScoringPage() {
           {/* ── Scores récents ──────────────────────────────────────────── */}
           {data.recentScores?.length > 0 && (
             <div style={{ marginTop: 24 }}>
-              <SectionCard title="Dernières évaluations" icon={<Activity size={16} />} color="#6366f1">
+              <SectionCard title="Dernières évaluations globales" icon={<Activity size={16} />} color="#6366f1">
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead>
                       <tr style={{ borderBottom: '1px solid #334155' }}>
-                        {['Type', 'ID Réunion', 'Qualité', 'Fidélité', 'Similitude', 'Date'].map(h => (
+                        {['Type', 'ID Réunion', 'Qualité', 'Fidélité', 'Similitude', 'Date', 'Action'].map(h => (
                           <th key={h} style={{ padding: '8px 12px', textAlign: 'left', color: '#64748b', fontWeight: 600 }}>{h}</th>
                         ))}
                       </tr>
@@ -649,6 +809,7 @@ export default function ScoringPage() {
                       {data.recentScores.slice(0, 8).map((s: any, i: number) => {
                         const quality = s.transcriptionOverallQuality ?? s.summaryFaithfulness ?? s.ragAnswerFaithfulness;
                         const c = qualityColor(quality);
+                        const recId = s.recordingId;
                         return (
                           <tr key={i} style={{ borderBottom: '1px solid #0f172a' }}>
                             <td style={{ padding: '10px 12px' }}>
@@ -661,7 +822,7 @@ export default function ScoringPage() {
                               </span>
                             </td>
                             <td style={{ padding: '10px 12px', color: '#94a3b8', fontFamily: 'monospace', fontSize: 11 }}>
-                              {s.recordingId?.slice(0, 8) ?? s.chatId?.slice(0, 8) ?? '—'}…
+                              {recId?.slice(0, 8) ?? s.chatId?.slice(0, 8) ?? '—'}…
                             </td>
                             <td style={{ padding: '10px 12px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: c }}>
@@ -677,6 +838,16 @@ export default function ScoringPage() {
                             </td>
                             <td style={{ padding: '10px 12px', color: '#64748b' }}>
                               {fmtDate(s.createdAt)}
+                            </td>
+                            <td style={{ padding: '10px 12px' }}>
+                              {recId && (
+                                <Link
+                                  href={`/dashboard/scoring/${recId}`}
+                                  style={{ background: 'none', border: 'none', color: '#6366f1', cursor: 'pointer', padding: 0 }}
+                                >
+                                  <Eye size={14} />
+                                </Link>
+                              )}
                             </td>
                           </tr>
                         );

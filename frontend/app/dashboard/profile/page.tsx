@@ -109,26 +109,26 @@ export default function ProfilePage() {
         .card-hover { transition: transform 0.2s ease, box-shadow 0.2s ease; }
         .card-hover:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0,0,0,0.12); }
         .glass {
-          background: rgba(255,255,255,0.72);
+          background: var(--glass-bg);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
-          border: 1px solid rgba(255,255,255,0.5);
+          border: 1px solid var(--border-glass);
         }
         .input-field {
           width: 100%;
           padding: 10px 40px 10px 14px;
-          border: 1.5px solid #e2e8f0;
+          border: 1.5px solid var(--border-color);
           border-radius: 10px;
           font-size: 14px;
-          background: #f8fafc;
-          color: #1e293b;
+          background: var(--bg-input);
+          color: var(--text-main);
           outline: none;
           transition: border-color 0.2s, box-shadow 0.2s;
         }
         .input-field:focus {
           border-color: #6366f1;
           box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
-          background: #fff;
+          background: var(--bg-input);
         }
         .btn-primary {
           display: flex; align-items: center; gap: 8px;
@@ -146,8 +146,8 @@ export default function ProfilePage() {
         .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
         .btn-ghost {
           padding: 10px 22px;
-          background: #f1f5f9;
-          color: #475569;
+          background: var(--bg-card);
+          color: var(--text-muted);
           border: none;
           border-radius: 10px;
           font-size: 14px;
@@ -155,7 +155,7 @@ export default function ProfilePage() {
           cursor: pointer;
           transition: background 0.2s;
         }
-        .btn-ghost:hover { background: #e2e8f0; }
+        .btn-ghost:hover { background: var(--bg-card-deep); }
       `}</style>
 
       {/* Toast Notification */}
@@ -199,7 +199,7 @@ export default function ProfilePage() {
           <div
             className="anim-scale-up"
             style={{
-              background: '#fff',
+              background: 'var(--bg-card)',
               borderRadius: 20,
               padding: '32px',
               width: '100%',
@@ -210,7 +210,7 @@ export default function ProfilePage() {
             {/* Modal header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0f172a' }}>
+                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--text-main)' }}>
                   Changer le mot de passe
                 </h2>
                 <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
@@ -219,7 +219,7 @@ export default function ProfilePage() {
               </div>
               <button
                 onClick={() => setShowPasswordModal(false)}
-                style={{ background: '#f1f5f9', border: 'none', borderRadius: 8, padding: 6, cursor: 'pointer', color: '#64748b', lineHeight: 1 }}
+                style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 8, padding: 6, cursor: 'pointer', color: 'var(--text-muted)', lineHeight: 1 }}
               >
                 <X size={18} />
               </button>
@@ -228,7 +228,7 @@ export default function ProfilePage() {
             <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* Old password */}
               <div>
-                <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8', display: 'block', marginBottom: 6 }}>
                   Ancien mot de passe
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -249,7 +249,7 @@ export default function ProfilePage() {
 
               {/* New password */}
               <div>
-                <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8', display: 'block', marginBottom: 6 }}>
                   Nouveau mot de passe
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -270,7 +270,7 @@ export default function ProfilePage() {
 
               {/* Confirm password */}
               <div>
-                <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 6 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8', display: 'block', marginBottom: 6 }}>
                   Confirmer le nouveau mot de passe
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -318,7 +318,7 @@ export default function ProfilePage() {
       )}
 
       {/* Page */}
-      <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #f0f4ff 0%, #f8fafc 60%, #ede9fe 100%)', padding: '40px 24px' }}>
+      <div style={{ minHeight: '100vh', background: 'var(--bg-page)', padding: '40px 24px' }}>
         <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
           {/* ── Hero Card ── */}
@@ -351,7 +351,7 @@ export default function ProfilePage() {
                 width: 96, height: 96,
                 borderRadius: '50%',
                 background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-                border: '4px solid #fff',
+                border: '4px solid var(--bg-card)',
                 boxShadow: '0 4px 16px rgba(99,102,241,0.35)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 34, fontWeight: 800, color: '#fff',
@@ -363,10 +363,10 @@ export default function ProfilePage() {
               {/* Name + role */}
               <div style={{ paddingTop: 60, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
                 <div>
-                  <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: '#0f172a', lineHeight: 1.2 }}>
+                  <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.2 }}>
                     {user.name}
                   </h1>
-                  <p style={{ margin: '4px 0 0', fontSize: 14, color: '#64748b' }}>{user.email}</p>
+                  <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-secondary)' }}>{user.email}</p>
                 </div>
                 <span style={{
                   padding: '6px 14px',
@@ -394,8 +394,8 @@ export default function ProfilePage() {
                 <Mail size={18} color="#fff" />
               </div>
               <div>
-                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Email</p>
-                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: '#1e293b', wordBreak: 'break-all' }}>{user.email}</p>
+                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Email</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: 'var(--text-main)', wordBreak: 'break-all' }}>{user.email}</p>
               </div>
             </div>
 
@@ -405,8 +405,8 @@ export default function ProfilePage() {
                 <Shield size={18} color="#fff" />
               </div>
               <div>
-                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Rôle</p>
-                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: '#1e293b' }}>{roleLabel[user.role] || user.role}</p>
+                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--text-secondary) ', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Rôle</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: 'var(--text-main)' }}>{roleLabel[user.role] || user.role}</p>
               </div>
             </div>
 
@@ -416,8 +416,8 @@ export default function ProfilePage() {
                 <Users size={18} color="#fff" />
               </div>
               <div>
-                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Équipe</p>
-                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: '#1e293b' }}>{user.team?.name || 'Aucune'}</p>
+                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Équipe</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: 'var(--text-main)' }}>{user.team?.name || 'Aucune'}</p>
               </div>
             </div>
 
@@ -427,8 +427,8 @@ export default function ProfilePage() {
                 <Building2 size={18} color="#fff" />
               </div>
               <div>
-                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Département</p>
-                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: '#1e293b' }}>
+                <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Département</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600, color: 'var(--text-main)  ' }}>
                   {user.team?.department?.name || user.department?.name || 'Non assigné'}
                 </p>
               </div>
@@ -451,30 +451,30 @@ export default function ProfilePage() {
                 <Shield size={22} color="#fff" />
               </div>
               <div>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-main)' }}>
                   Confidentialité et Sécurité
                 </h2>
-                <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
                   Gérez la sécurité de votre compte
                 </p>
               </div>
             </div>
 
-            <div style={{ height: 1, background: 'linear-gradient(90deg, #e2e8f0, transparent)', marginBottom: 22 }} />
+            <div style={{ height: 1, background: 'linear-gradient(90deg, var(--border-color), transparent)', marginBottom: 22 }} />
 
             {/* Password row */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                 <div style={{
                   width: 46, height: 46, borderRadius: 13,
-                  background: '#f1f5f9', border: '1.5px solid #e2e8f0',
+                  background: 'var(--bg-input)', border: '1.5px solid var(--border-color)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Lock size={20} color="#64748b" />
                 </div>
                 <div>
-                  <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#1e293b' }}>Mot de passe</p>
-                  <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Dernière modification inconnue</p>
+                  <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--text-main)' }}>Mot de passe</p>
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>Dernière modification inconnue</p>
                 </div>
               </div>
               <button

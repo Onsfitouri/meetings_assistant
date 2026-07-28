@@ -11,6 +11,8 @@ import { UserRole } from '../users/role.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification.entity';
 
+import { SettingsService } from '../settings/settings.service';
+
 @Injectable()
 export class RecordingsService {
     private readonly logger = new Logger(RecordingsService.name);
@@ -34,6 +36,7 @@ export class RecordingsService {
         private vectorizeQueue: Queue,
 
         private notificationsService: NotificationsService,
+        private settingsService: SettingsService,
     ) { }
 
     async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string, meetingId?: string): Promise<Recording> {
@@ -53,21 +56,29 @@ export class RecordingsService {
         });
         await this.recordingRepository.save(recording);
 
-        // Publier dans la queue transcription avec un timeout (lockDuration) de 15 minutes
-        try {
-            await this.transcriptionQueue.add('transcribe', {
-                recordingId: recording.id,
-                sessionId,
-                minioUrl,
-                objectKey,
-            }, {
-                jobId: `transcribe-${recording.id}`, // Évite les doublons de job
-                timeout: 15 * 60 * 1000, // 15 minutes en ms
-                attempts: 1
-            });
-            this.logger.log(`Recording ${recording.id} queued for transcription (15min lock)`);
-        } catch (err) {
-            this.logger.warn(`Redis unavailable – transcription job not queued: ${err.message}`);
+        // Vérifier si la transcription automatique est activée dans les paramètres DB
+        const globalSettings = await this.settingsService.findAll();
+        const autoTranscribeSetting = globalSettings.find(s => s.key === 'autoTranscribe');
+        const isAutoTranscribeEnabled = autoTranscribeSetting ? autoTranscribeSetting.value !== 'false' : true;
+
+        if (isAutoTranscribeEnabled) {
+            try {
+                await this.transcriptionQueue.add('transcribe', {
+                    recordingId: recording.id,
+                    sessionId,
+                    minioUrl,
+                    objectKey,
+                }, {
+                    jobId: `transcribe-${recording.id}`,
+                    timeout: 15 * 60 * 1000,
+                    attempts: 1
+                });
+                this.logger.log(`Recording ${recording.id} queued for transcription automatically`);
+            } catch (err) {
+                this.logger.warn(`Redis unavailable – transcription job not queued: ${err.message}`);
+            }
+        } else {
+            this.logger.log(`Auto-transcription disabled in Settings — Recording ${recording.id} saved as UPLOADED for manual trigger`);
         }
 
         return recording;
@@ -348,15 +359,22 @@ export class RecordingsService {
                     meeting.participants.forEach((p) => recipientIds.add(p.id));
                 }
 
-                // Créer une notification pour chaque destinataire
+                // Créer une notification pour chaque destinataire si ses préférences l'autorisent
                 for (const userId of recipientIds) {
                     try {
-                        await this.notificationsService.create(userId, {
-                            title: `Transcription disponible : ${meeting.title}`,
-                            message: `La transcription et l'analyse IA de la réunion "${meeting.title}" sont maintenant disponibles.`,
-                            type: NotificationType.MEETING_TRANSCRIBED,
-                            link: `/meeting/${meeting.id}`,
-                        });
+                        const userPrefs = await this.settingsService.getUserPrefs(userId);
+                        const isInAppAllowed = userPrefs.inAppAlerts !== 'false';
+
+                        if (isInAppAllowed) {
+                            await this.notificationsService.create(userId, {
+                                title: `Transcription disponible : ${meeting.title}`,
+                                message: `La transcription et l'analyse IA de la réunion "${meeting.title}" sont maintenant disponibles.`,
+                                type: NotificationType.MEETING_TRANSCRIBED,
+                                link: `/meeting/${meeting.id}`,
+                            });
+                        } else {
+                            this.logger.log(`In-App notification skipped for user ${userId} per Settings preferences`);
+                        }
                     } catch (error) {
                         this.logger.error(
                             `Failed to create meeting_transcribed notification for user ${userId}: ${error.message}`,

@@ -144,9 +144,9 @@ function DonutChart({ data, selectedKey, onSelect }: {
               }}
             >
               <div style={{ width: 10, height: 10, borderRadius: 3, background: s.color, flexShrink: 0 }} />
-              <span style={{ color: '#334155', flex: 1, fontWeight: isSel ? 700 : 400 }}>{s.label}</span>
-              <span style={{ fontWeight: 700, color: isSel ? s.color : '#1e293b' }}>{s.value}</span>
-              <span style={{ color: '#94a3b8', fontSize: 11 }}>({Math.round(s.pct * 100)}%)</span>
+              <span style={{ color: '#94a3b8', flex: 1, fontWeight: isSel ? 700 : 400 }}>{s.label}</span>
+              <span style={{ fontWeight: 700, color: isSel ? s.color : '#f1f5f9' }}>{s.value}</span>
+              <span style={{ color: '#64748b', fontSize: 11 }}>({Math.round(s.pct * 100)}%)</span>
               {isSel && <span style={{ color: s.color, fontSize: 10, fontWeight: 700 }}>✕</span>}
             </div>
           );
@@ -154,8 +154,8 @@ function DonutChart({ data, selectedKey, onSelect }: {
         {hasSelection && (
           <button onClick={() => onSelect?.(null)} style={{
             marginTop: 4, padding: '4px 10px', borderRadius: 8,
-            border: '1px solid #e2e8f0', background: '#f8fafc',
-            fontSize: 11, color: '#64748b', cursor: 'pointer', fontWeight: 600,
+            border: '1px solid #1e3a5f', background: '#0f172a',
+            fontSize: 11, color: '#94a3b8', cursor: 'pointer', fontWeight: 600,
           }}>Tout afficher</button>
         )}
       </div>
@@ -170,27 +170,27 @@ function KpiCard({ label, value, icon: Icon, gradient, shadow, sub }: {
 }) {
   return (
     <div style={{
-      background: '#fff', borderRadius: 20, padding: '24px',
-      boxShadow: `0 4px 24px ${shadow}`, border: '1px solid rgba(0,0,0,0.04)',
+      background: 'var(--bg-card)', borderRadius: 18, padding: '22px 24px',
+      boxShadow: `0 4px 24px ${shadow}`, border: '1px solid var(--border-color)',
       transition: 'transform 0.2s, box-shadow 0.2s',
     }}
-      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-4px)'; (e.currentTarget as HTMLElement).style.boxShadow = `0 12px 32px ${shadow}`; }}
+      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-3px)'; (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 32px ${shadow}`; }}
       onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(0)'; (e.currentTarget as HTMLElement).style.boxShadow = `0 4px 24px ${shadow}`; }}
     >
-      <div style={{ width: 52, height: 52, borderRadius: 16, background: gradient, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16, boxShadow: `0 8px 20px ${shadow}` }}>
-        <Icon size={24} color="#fff" />
+      <div style={{ width: 46, height: 46, borderRadius: 14, background: gradient, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 6px 16px ${shadow}`, marginBottom: 16 }}>
+        <Icon size={22} color="#fff" />
       </div>
-      <p style={{ margin: 0, fontSize: 36, fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>{value}</p>
-      <p style={{ margin: '8px 0 0', fontSize: 13, color: '#64748b', fontWeight: 500 }}>{label}</p>
-      {sub && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#94a3b8' }}>{sub}</p>}
+      <p style={{ margin: 0, fontSize: 34, fontWeight: 800, color: 'var(--text-main)', lineHeight: 1 }}>{value}</p>
+      <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>{label}</p>
+      {sub && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: 'var(--text-sub)' }}>{sub}</p>}
     </div>
   );
 }
 
 function Card({ title, children, style }: { title: string; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 20, padding: '24px 28px', boxShadow: '0 2px 16px rgba(0,0,0,0.06)', border: '1px solid rgba(0,0,0,0.04)', ...style }}>
-      <h3 style={{ margin: '0 0 20px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>{title}</h3>
+    <div style={{ background: 'var(--bg-card)', borderRadius: 20, padding: '24px 28px', boxShadow: '0 2px 16px rgba(0,0,0,0.08)', border: '1px solid var(--border-color)', ...style }}>
+      <h3 style={{ margin: '0 0 20px', fontSize: 15, fontWeight: 700, color: 'var(--text-main)' }}>{title}</h3>
       {children}
     </div>
   );
@@ -237,7 +237,7 @@ export default function UserAnalyticsPage() {
         .au { animation: fadeUp 0.4s ease both; }
       `}</style>
 
-      <div style={{ padding: '36px 40px', maxWidth: 1300, background: '#f8fafc', minHeight: '100vh' }}>
+      <div style={{ padding: '36px 40px', maxWidth: 1300, background: 'var(--bg-page)', minHeight: '100vh' }}>
 
         {/* Header */}
         <div className="au" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
@@ -247,15 +247,15 @@ export default function UserAnalyticsPage() {
                 <BarChart3 size={24} color="#fff" />
               </div>
               <div>
-                <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px' }}>Mes Analytics</h1>
-                <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748b' }}>Votre activité sur les 12 derniers mois</p>
+                <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>Mes Analytics</h1>
+                <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>Votre activité sur les 12 derniers mois</p>
               </div>
             </div>
           </div>
           <button onClick={fetchData} disabled={loading} style={{
             display: 'flex', alignItems: 'center', gap: 8, padding: '10px 20px',
-            borderRadius: 12, border: '1.5px solid #e2e8f0', background: '#fff',
-            fontSize: 13, fontWeight: 600, color: '#334155', cursor: 'pointer', transition: 'all 0.15s',
+            borderRadius: 12, border: '1.5px solid var(--border-color)', background: 'var(--bg-card)',
+            fontSize: 13, fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer', transition: 'all 0.15s',
           }}>
             <RefreshCw size={14} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
             Actualiser
@@ -327,12 +327,12 @@ export default function UserAnalyticsPage() {
                               {c.name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || '?'}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</p>
-                              <p style={{ margin: 0, fontSize: 11, color: '#94a3b8' }}>{c.count} réunion{c.count > 1 ? 's' : ''} en commun</p>
+                              <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</p>
+                              <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>{c.count} réunion{c.count > 1 ? 's' : ''} en commun</p>
                             </div>
                             <span style={{ fontSize: 14, fontWeight: 800, color: '#6366f1' }}>{c.count}</span>
                           </div>
-                          <div style={{ height: 5, background: '#f1f5f9', borderRadius: 3, overflow: 'hidden' }}>
+                          <div style={{ height: 5, background: 'var(--border-color)', borderRadius: 3, overflow: 'hidden' }}>
                             <div style={{ height: '100%', background: 'linear-gradient(90deg,#6366f1,#8b5cf6)', borderRadius: 3, width: `${(c.count / max) * 100}%`, transition: 'width 0.5s ease' }} />
                           </div>
                         </div>
@@ -348,20 +348,20 @@ export default function UserAnalyticsPage() {
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                     <thead>
-                      <tr style={{ background: '#f8fafc' }}>
+                      <tr style={{ background: '#0f172a' }}>
                         {['Titre', 'Plateforme', 'Statut', 'Date'].map(h => (
-                          <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: '#64748b', fontWeight: 600, borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>
+                          <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: '#94a3b8', fontWeight: 600, borderBottom: '1px solid #1e3a5f', whiteSpace: 'nowrap' }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {filteredRecentMeetings.map(m => (
-                        <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s', cursor: 'pointer' }}
-                          onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#f8fafc'}
+                        <tr key={m.id} style={{ borderBottom: '1px solid rgba(30,58,95,0.5)', transition: 'background 0.15s', cursor: 'pointer' }}
+                          onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = 'rgba(30,58,95,0.3)'}
                           onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = ''}
                           onClick={() => window.location.href = `/meeting/${m.id}`}
                         >
-                          <td style={{ padding: '12px 14px', fontWeight: 500, color: '#1e293b', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title}</td>
+                          <td style={{ padding: '12px 14px', fontWeight: 500, color: 'var(--text-primary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title}</td>
                           <td style={{ padding: '12px 14px' }}>
                             <span style={{ padding: '3px 10px', borderRadius: 20, background: `${PLATFORM_COLORS[m.platform] || '#94a3b8'}20`, color: PLATFORM_COLORS[m.platform] || '#64748b', fontWeight: 600, fontSize: 11.5 }}>
                               {PLATFORM_LABELS[m.platform] || m.platform}

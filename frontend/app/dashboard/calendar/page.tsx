@@ -209,25 +209,27 @@ export default function CalendarPage() {
   }), [events, today]);
 
   return (
-    <div className="p-8 bg-slate-50 min-h-screen">
+    <div style={{ padding: '32px', background: 'var(--bg-page)', minHeight: '100vh' }}>
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-slate-900">Calendrier</h1>
-          <p className="mt-2 text-sm text-slate-500 max-w-2xl">
+          <h1 className="text-3xl font-semibold" style={{ color: 'var(--text-main)' }}>Calendrier</h1>
+          <p className="mt-2 text-sm max-w-2xl" style={{ color: 'var(--text-muted)' }}>
             Suivez vos réunions planifiées et synchronisez vos événements depuis votre calendrier Microsoft Teams / Outlook.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
           <button
             onClick={previousMonth}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-sm transition"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
           >
             <ChevronLeft className="w-4 h-4" /> Mois précédent
           </button>
           <button
             onClick={nextMonth}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-sm transition"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
           >
             Mois suivant <ChevronRight className="w-4 h-4" />
           </button>
@@ -235,13 +237,13 @@ export default function CalendarPage() {
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1.8fr_1fr]">
-        <section className="rounded-[32px] bg-white p-6 shadow-sm border border-slate-200">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <section className="rounded-[32px] p-6 shadow-sm" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-5" style={{ borderBottom: '1px solid var(--border-color)' }}>
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
+              <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold" style={{ background: 'rgba(59,130,246,0.15)', color: '#93c5fd' }}>
                 <CalendarDays className="w-4 h-4" /> {monthLabel}
               </span>
-              <p className="mt-2 text-sm text-slate-500">Affichage mensuel des réunions à venir.</p>
+              <p className="mt-2 text-sm" style={{ color: 'var(--text-muted)' }}>Affichage mensuel des réunions à venir.</p>
             </div>
             <button onClick={() => setIsModalOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800">
               <Plus className="w-4 h-4" /> Ajouter un événement
@@ -249,7 +251,7 @@ export default function CalendarPage() {
           </div>
 
           <div className="mt-6 overflow-x-auto">
-            <div className="grid grid-cols-7 gap-2 text-center text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+            <div className="grid grid-cols-7 gap-2 text-center text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: 'var(--text-muted)' }}>
               {daysOfWeek.map((day) => (
                 <div key={day} className="py-2">{day}</div>
               ))}
@@ -266,12 +268,16 @@ export default function CalendarPage() {
                     <div
                       key={`${weekIndex}-${dayIndex}`}
                       onClick={() => canOpen && openDateMeetings(new Date(currentDate.getFullYear(), currentDate.getMonth(), day!))}
-                      className={`min-h-[96px] rounded-3xl border p-3 text-left transition ${
-                        day ? 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-sm cursor-pointer' : 'bg-slate-50 border-transparent'
-                      } ${isToday ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-slate-50' : ''}`}
+                      className={`min-h-[96px] rounded-3xl p-3 text-left transition ${isToday ? 'ring-2 ring-blue-400 ring-offset-2 ring-offset-[#0f172a]' : ''}`}
+                      style={{
+                        background: day ? 'var(--bg-card)' : 'rgba(15,23,42,0.4)',
+                        border: day ? '1px solid var(--border-color)' : '1px solid transparent',
+                        color: 'var(--text-main)',
+                        cursor: canOpen ? 'pointer' : 'default',
+                      }}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`text-sm font-semibold ${day ? 'text-slate-900' : 'text-slate-300'}`}>{day ?? ''}</span>
+                        <span className="text-sm font-semibold" style={{ color: day ? 'var(--text-main)' : 'var(--text-sub)' }}>{day ?? ''}</span>
                         {eventForDay && (
                           <span className="h-2 w-2 rounded-full bg-blue-600" />
                         )}
@@ -280,11 +286,11 @@ export default function CalendarPage() {
                         <p className="mt-1 text-[11px] text-blue-500">Voir {dayEvents.length} réunion{dayEvents.length > 1 ? 's' : ''}</p>
                       )}
                       {eventForDay && (
-                        <div className="mt-3 rounded-2xl bg-blue-50 px-2 py-2 text-[11px] text-blue-700">
+                        <div className="mt-3 rounded-2xl px-2 py-2 text-[11px]" style={{ background: 'rgba(59,130,246,0.18)', color: '#93c5fd' }}>
                           <p className="font-semibold truncate">{eventForDay.title}</p>
                           <p>{eventForDay.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
                           {dayEvents.length > 1 && (
-                            <p className="mt-1 text-[10px] text-blue-600">+{dayEvents.length - 1} autre événement</p>
+                            <p className="mt-1 text-[10px]" style={{ color: '#60a5fa' }}>+{dayEvents.length - 1} autre événement</p>
                           )}
                         </div>
                       )}
@@ -297,11 +303,11 @@ export default function CalendarPage() {
         </section>
 
         <aside className="space-y-6">
-          <div className="rounded-[32px] bg-white p-6 shadow-sm border border-slate-200">
+          <div className="rounded-[32px] p-6 shadow-sm" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-slate-500 uppercase tracking-[0.16em]">Aujourd'hui</p>
-                <h2 className="mt-2 text-xl font-semibold text-slate-900">Agenda du jour</h2>
+                <p className="text-sm font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>Aujourd'hui</p>
+                <h2 className="mt-2 text-xl font-semibold" style={{ color: 'var(--text-main)' }}>Agenda du jour</h2>
               </div>
               <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
                 {isLoading ? 'Chargement...' : `${todayEvents.length} événement${todayEvents.length > 1 ? 's' : ''}`}
@@ -310,21 +316,21 @@ export default function CalendarPage() {
 
             <div className="mt-6 space-y-4">
               {isLoading && (
-                <p className="text-sm text-slate-500">Chargement des événements...</p>
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Chargement des événements...</p>
               )}
               {!isLoading && todayEvents.length === 0 && (
-                <p className="text-sm text-slate-500">Aucun événement prévu aujourd'hui.</p>
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Aucun événement prévu aujourd'hui.</p>
               )}
               {!isLoading && todayEvents.map((event) => (
-                <div key={event.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
+                <div key={event.id} className="rounded-3xl p-4" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)' }}>
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="font-semibold text-slate-900 truncate">{event.title}</p>
-                      <p className="mt-1 text-sm text-slate-500">
+                      <p className="font-semibold truncate" style={{ color: 'var(--text-main)' }}>{event.title}</p>
+                      <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
                         {event.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm">
+                    <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
                       <Users className="w-3 h-3" />
                       Réunion
                     </span>
@@ -333,7 +339,7 @@ export default function CalendarPage() {
               ))}
             </div>
 
-            <Link href="/dashboard/meetings" className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+            <Link href="/dashboard/meetings" className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}>
               Voir toutes les réunions <ExternalLink className="w-4 h-4" />
             </Link>
           </div>

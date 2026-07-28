@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { 
   Loader2, Calendar, Clock, Users, ArrowLeft, Download, 
   FileText, Sparkles, CheckCircle, ListChecks, Lightbulb, Gavel, Play, MessageSquare, Search, X, Edit2, Check, RefreshCw, MessageCircle, StickyNote, Trash2,
-  Upload, Video, ExternalLink, Paperclip, File, FileImage, FileArchive, Tag as TagIcon, Plus
+  Upload, Video, ExternalLink, Paperclip, File, FileImage, FileArchive, Tag as TagIcon, Plus, Mail
 } from 'lucide-react';
 import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
@@ -262,6 +262,129 @@ export default function MeetingPage() {
       setExportingType(null);
       setIsExportMenuOpen(false);
     }
+  };
+
+  const handleSendEmailViaGmail = () => {
+    if (!meeting) return;
+
+    // --- Construct AI report body ---
+    let parsedSummary: any = null;
+    try {
+      parsedSummary = meeting.recording?.summary ? JSON.parse(meeting.recording.summary) : null;
+    } catch (e) { /* ignore */ }
+
+    let parsedSemantic: any = null;
+    try {
+      parsedSemantic = meeting.recording?.semanticAnalysis ? JSON.parse(meeting.recording.semanticAnalysis) : null;
+    } catch (e) { /* ignore */ }
+
+    const meetingDate = new Date(meeting.createdAt).toLocaleDateString('fr-FR', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    });
+
+    // Subject
+    const subject = `Compte rendu IA – ${meeting.title} (${meetingDate})`;
+
+    // Body sections
+    const lines: string[] = [];
+    lines.push(`Bonjour,`);
+    lines.push('');
+    lines.push(`Voici le rapport généré par l'IA pour la réunion : "${meeting.title}" du ${meetingDate}.`);
+    lines.push('');
+    lines.push('═══════════════════════════════════════');
+    lines.push('📋  RÉSUMÉ EXÉCUTIF');
+    lines.push('═══════════════════════════════════════');
+    if (parsedSummary?.summary) {
+      lines.push(parsedSummary.summary);
+    } else {
+      lines.push('Aucun résumé disponible.');
+    }
+    lines.push('');
+
+    lines.push('───────────────────────────────────────');
+    lines.push('✨  POINTS CLÉS');
+    lines.push('───────────────────────────────────────');
+    if (parsedSummary?.key_points?.length > 0) {
+      parsedSummary.key_points.forEach((point: string, idx: number) => {
+        lines.push(`  ${idx + 1}. ${point}`);
+      });
+    } else {
+      lines.push('Aucun point clé identifié.');
+    }
+    lines.push('');
+
+    lines.push('───────────────────────────────────────');
+    lines.push('⚖️  DÉCISIONS PRISES');
+    lines.push('───────────────────────────────────────');
+    if (parsedSummary?.decisions?.length > 0) {
+      parsedSummary.decisions.forEach((decision: string, idx: number) => {
+        lines.push(`  ✔ ${decision}`);
+      });
+    } else {
+      lines.push('Aucune décision formelle détectée.');
+    }
+    lines.push('');
+
+    lines.push('───────────────────────────────────────');
+    lines.push('🔍  ANALYSE SÉMANTIQUE – MOTS-CLÉS');
+    lines.push('───────────────────────────────────────');
+    if (parsedSemantic?.keywords?.length > 0) {
+      lines.push(parsedSemantic.keywords.join(' · '));
+    } else {
+      lines.push('Aucune donnée sémantique disponible.');
+    }
+    lines.push('');
+
+    lines.push('───────────────────────────────────────');
+    lines.push("🗂️  PLAN D'ACTIONS");
+    lines.push('───────────────────────────────────────');
+    if (parsedSummary?.action_items?.length > 0) {
+      parsedSummary.action_items.forEach((item: any, idx: number) => {
+        let actionLine = `  ${idx + 1}. ${item.task}`;
+        if (item.assignee) actionLine += ` → ${item.assignee}`;
+        if (item.deadline) actionLine += ` (avant le ${item.deadline})`;
+        lines.push(actionLine);
+      });
+    } else {
+      lines.push('Aucune action identifiée.');
+    }
+    lines.push('');
+    lines.push('═══════════════════════════════════════');
+    lines.push('');
+    lines.push('Ce rapport a été généré automatiquement par votre assistant IA de réunion.');
+    lines.push('Cordialement,');
+
+    const body = lines.join('\n');
+
+    // Recipients: participants with emails
+    const participantEmails: string[] = (
+      meeting.participants
+        ?.map((p: any) => p.email)
+        .filter((e: any): e is string => typeof e === 'string' && e.includes('@'))
+    ) || [];
+
+    // Also include team members if available
+    const teamEmails: string[] = (
+      meeting.team?.users
+        ?.map((u) => u.email)
+        .filter((e): e is string => typeof e === 'string' && e.includes('@') && !participantEmails.includes(e))
+    ) || [];
+
+    const allRecipients = [...participantEmails, ...teamEmails];
+
+    // Build Gmail compose URL
+    const gmailUrl = new URL('https://mail.google.com/mail/');
+    gmailUrl.searchParams.set('view', 'cm');
+    gmailUrl.searchParams.set('fs', '1');
+    if (allRecipients.length > 0) {
+      gmailUrl.searchParams.set('to', allRecipients.join(','));
+    }
+    gmailUrl.searchParams.set('su', subject);
+    gmailUrl.searchParams.set('body', body);
+
+    setIsExportMenuOpen(false);
+    window.open(gmailUrl.toString(), '_blank', 'noopener,noreferrer');
+    toast.success('Gmail ouvert', 'La fenêtre de composition Gmail a été ouverte avec le rapport IA.');
   };
 
   const handleRenameSpeaker = async (oldName: string) => {
@@ -564,19 +687,19 @@ export default function MeetingPage() {
   } catch (e) { console.error("Erreur parsing summary", e); }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen" style={{ background: 'var(--bg-page)' }}>
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
       
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
+      <header style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border-color)', position: 'sticky', top: 0, zIndex: 10 }}>
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <button onClick={() => router.back()} className="p-2 hover:bg-gray-100 rounded-full">
+              <button onClick={() => router.back()} className="p-2 rounded-full" style={{ color: 'var(--text-muted)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
                 <ArrowLeft className="w-5 h-5 text-gray-600"/>
               </button>
               <div>
                 <div className="flex items-center gap-3">
-                  <h1 className="text-xl font-bold text-gray-900">{meeting.title}</h1>
+                  <h1 className="text-xl font-bold" style={{ color: 'var(--text-main)' }}>{meeting.title}</h1>
                   {meeting.tags?.map(tag => (
                     <span key={tag.id} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
                       <TagIcon className="w-3 h-3" />
@@ -593,8 +716,8 @@ export default function MeetingPage() {
                       <Plus className="w-3.5 h-3.5" />
                     </button>
                     {isTagMenuOpen && (
-                      <div className="absolute top-full left-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 p-2 z-50">
-                        <div className="text-xs font-medium text-gray-500 mb-2 px-2 flex justify-between items-center">
+                    <div className="absolute top-full left-0 mt-2 w-56 rounded-xl shadow-lg p-2 z-50" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                        <div className="text-xs font-medium mb-2 px-2 flex justify-between items-center" style={{ color: 'var(--text-muted)' }}>
                             Tags existants
                             <button onClick={() => setIsTagMenuOpen(false)}><X className="w-3 h-3 hover:text-red-500"/></button>
                         </div>
@@ -603,17 +726,20 @@ export default function MeetingPage() {
                             <button 
                               key={tag.id}
                               onClick={() => handleAddExistingTag(tag.id)}
-                              className="w-full text-left px-2 py-1.5 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2"
+                              className="w-full text-left px-2 py-1.5 text-sm rounded-lg flex items-center gap-2"
+                              style={{ color: 'var(--text-main)' }}
+                              onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')}
+                              onMouseLeave={e => (e.currentTarget.style.background='transparent')}
                             >
                               <div className="w-2 h-2 rounded-full" style={{ backgroundColor: tag.color }} />
                               {tag.name}
                             </button>
                           ))}
                           {allTags.filter(t => !meeting.tags?.find(mt => mt.id === t.id)).length === 0 && (
-                              <p className="text-xs text-gray-400 px-2 italic">Aucun autre tag existant.</p>
+                          <p className="text-xs px-2 italic" style={{ color: 'var(--text-muted)' }}>Aucun autre tag existant.</p>
                           )}
                         </div>
-                        <div className="border-t my-2" />
+                        <div className="mt-1" style={{ borderTop: '1px solid var(--border-color)', paddingTop: '8px' }} />
                         <div className="flex gap-2 px-1">
                           <input 
                             type="text" 
@@ -631,7 +757,7 @@ export default function MeetingPage() {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-4 text-sm text-gray-500 mt-2">
+                <div className="flex items-center gap-4 text-sm mt-2" style={{ color: 'var(--text-muted)' }}>
                   <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4"/> {new Date(meeting.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
                   {meeting.recording && (
                     <>
@@ -654,21 +780,24 @@ export default function MeetingPage() {
                     Exporter / Partager
                   </button>
                   {isExportMenuOpen && (
-                    <div className="absolute top-full right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 p-2 z-50">
-                      <button onClick={() => handleExport('pdf')} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                    <div className="absolute top-full right-0 mt-2 w-56 rounded-xl shadow-lg p-2 z-50" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                      <button onClick={() => handleExport('pdf')} className="w-full text-left px-3 py-2 text-sm rounded-lg flex items-center gap-2" style={{ color: 'var(--text-main)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
                         <FileText className="w-4 h-4 text-red-500" /> Télécharger PDF
                       </button>
-                      <button onClick={() => handleExport('word')} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                      <button onClick={() => handleExport('word')} className="w-full text-left px-3 py-2 text-sm rounded-lg flex items-center gap-2" style={{ color: 'var(--text-main)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
                         <FileText className="w-4 h-4 text-blue-500" /> Télécharger Word
                       </button>
-                      <div className="border-t my-1" />
-                      <button onClick={handleSendToSlack} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                      <div className="my-1" style={{ borderTop: '1px solid var(--border-color)' }} />
+                      <button onClick={handleSendEmailViaGmail} className="w-full text-left px-3 py-2 text-sm rounded-lg flex items-center gap-2" style={{ color: 'var(--text-main)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
+                        <Mail className="w-4 h-4 text-red-500" /> Envoyer par email (Gmail)
+                      </button>
+                      <button onClick={handleSendToSlack} className="w-full text-left px-3 py-2 text-sm rounded-lg flex items-center gap-2" style={{ color: 'var(--text-main)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
                         <span className="text-[#4A154B] font-bold">#</span> Partager sur Slack
                       </button>
-                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Notion sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Notion sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm rounded-lg flex items-center gap-2" style={{ color: 'var(--text-main)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
                         <span className="font-bold">N</span> Ajouter à Notion
                       </button>
-                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Jira sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg flex items-center gap-2">
+                      <button onClick={() => { setIsExportMenuOpen(false); toast.info('Prochainement', 'L\'intégration Jira sera bientôt disponible.'); }} className="w-full text-left px-3 py-2 text-sm rounded-lg flex items-center gap-2" style={{ color: 'var(--text-main)' }} onMouseEnter={e => (e.currentTarget.style.background='var(--bg-card-deep)')} onMouseLeave={e => (e.currentTarget.style.background='transparent')}>
                         <span className="font-bold text-blue-600">J</span> Créer ticket Jira
                       </button>
                     </div>
@@ -684,7 +813,7 @@ export default function MeetingPage() {
         
         {/* Landing Page pour réunion planifiée (status === 'scheduled') */}
         {meeting.status === 'scheduled' && !meeting.recording && (
-          <div className="max-w-3xl mx-auto bg-white rounded-[32px] p-8 shadow-sm border border-slate-200 mb-8">
+          <div className="max-w-3xl mx-auto rounded-[32px] p-8 shadow-sm mb-8" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b pb-6 gap-4">
               <div>
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
@@ -697,7 +826,7 @@ export default function MeetingPage() {
                     : meeting.platform === 'zoom' ? 'Réunion Zoom'
                     : 'Microsoft Teams / Outlook'}
                 </span>
-                <h2 className="text-2xl font-bold text-slate-900 mt-3">{meeting.title}</h2>
+                <h2 className="text-2xl font-bold mt-3" style={{ color: 'var(--text-main)' }}>{meeting.title}</h2>
                 <p className="text-sm text-slate-500 mt-1">Organisée par <strong>{meeting.organizer?.name || 'Un membre de votre équipe'}</strong></p>
               </div>
               <div className="sm:text-right">
@@ -715,7 +844,7 @@ export default function MeetingPage() {
                 </div>
               )}
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 bg-slate-50 rounded-2xl p-4 border border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 rounded-2xl p-4" style={{ background: 'var(--bg-card-deep)', border: '1px solid var(--border-subtle)' }}>
                 <div>
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Date et heure</h4>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
@@ -1030,16 +1159,16 @@ export default function MeetingPage() {
         )}
 
         {(meeting.recording || meeting.chatHistory || isActive) && (
-          <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div className="rounded-xl shadow-sm overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
             
-            <div className="flex border-b border-gray-200 bg-gray-50">
-              <button onClick={() => setActiveTab('synthese')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'synthese' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Sparkles className="w-4 h-4"/> Synthèse</button>
-              <button onClick={() => setActiveTab('actions')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'actions' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ListChecks className="w-4 h-4"/> Actions</button>
-              <button onClick={() => setActiveTab('transcription')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'transcription' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><FileText className="w-4 h-4"/> Transcription</button>
-              <button onClick={() => setActiveTab('chat')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'chat' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageCircle className="w-4 h-4"/> Chat Écrit</button>
-              <button onClick={() => setActiveTab('notes')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'notes' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><StickyNote className="w-4 h-4"/> Notes</button>
-              <button onClick={() => setActiveTab('statics')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'statics' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Users className="w-4 h-4"/> Statistiques</button>
-              <button onClick={() => setActiveTab('assistant')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition ${activeTab === 'assistant' ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><MessageSquare className="w-4 h-4"/> Assistant IA</button>
+            <div className="flex overflow-x-auto" style={{ borderBottom: '1px solid var(--border-color)', background: 'var(--bg-card-deep)' }}>
+              <button onClick={() => setActiveTab('synthese')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'synthese' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'synthese' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'synthese' ? 'var(--bg-card)' : 'transparent' }}><Sparkles className="w-4 h-4"/> Synthèse</button>
+              <button onClick={() => setActiveTab('actions')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'actions' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'actions' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'actions' ? 'var(--bg-card)' : 'transparent' }}><ListChecks className="w-4 h-4"/> Actions</button>
+              <button onClick={() => setActiveTab('transcription')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'transcription' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'transcription' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'transcription' ? 'var(--bg-card)' : 'transparent' }}><FileText className="w-4 h-4"/> Transcription</button>
+              <button onClick={() => setActiveTab('chat')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'chat' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'chat' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'chat' ? 'var(--bg-card)' : 'transparent' }}><MessageCircle className="w-4 h-4"/> Chat Écrit</button>
+              <button onClick={() => setActiveTab('notes')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'notes' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'notes' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'notes' ? 'var(--bg-card)' : 'transparent' }}><StickyNote className="w-4 h-4"/> Notes</button>
+              <button onClick={() => setActiveTab('statics')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'statics' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'statics' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'statics' ? 'var(--bg-card)' : 'transparent' }}><Users className="w-4 h-4"/> Statistiques</button>
+              <button onClick={() => setActiveTab('assistant')} className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition whitespace-nowrap ${activeTab === 'assistant' ? 'border-blue-600 text-blue-500' : 'border-transparent'}`} style={{ color: activeTab === 'assistant' ? '#3b82f6' : 'var(--text-muted)', background: activeTab === 'assistant' ? 'var(--bg-card)' : 'transparent' }}><MessageSquare className="w-4 h-4"/> Assistant IA</button>
             </div>
 
             <div className="p-6 min-h-[400px]">
@@ -1050,22 +1179,23 @@ export default function MeetingPage() {
 
               {activeTab === 'synthese' && summaryData && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="md:col-span-3 bg-blue-50 p-6 rounded-xl border border-blue-100">
+                  <div className="md:col-span-3 p-6 rounded-xl" style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)' }}>
                     <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mb-4">
-                      <h3 className="text-lg font-bold text-blue-800 flex items-center gap-2">
+                      <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: '#3b82f6' }}>
                         <Lightbulb className="w-5 h-5"/> Vue d'ensemble
                       </h3>
                       <button 
                          onClick={handleRegenerate}
                          disabled={isRegenerating}
-                         className={`flex items-center gap-2 px-4 py-2 bg-white text-blue-600 text-xs font-bold rounded-lg border border-blue-200 hover:bg-blue-50 transition shadow-sm ${isRegenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+                         className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition shadow-sm ${isRegenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+                         style={{ background: 'var(--bg-card)', color: '#3b82f6', border: '1px solid rgba(59,130,246,0.3)' }}
                          title="Relancer l'analyse IA (Prend en compte vos corrections)"
                        >
                          <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin' : ''}`}/>
                          {isRegenerating ? 'Analyse en cours...' : 'Régénérer la synthèse'}
                        </button>
                     </div>
-                    <p className="text-gray-700 leading-relaxed">{summaryData.summary}</p>
+                    <p className="leading-relaxed" style={{ color: 'var(--text-main)' }}>{summaryData.summary}</p>
                   </div>
 
                   <div className="bg-white p-6 rounded-xl border shadow-sm">
@@ -1169,12 +1299,28 @@ export default function MeetingPage() {
 
                       const mappedSegments = paginatedSegments.map((segment) => (
                             <div 
-                              key={segment.id} 
-                          className={`group flex gap-3 p-3 rounded-xl transition border ${
-                            transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase())
-                              ? 'bg-blue-50 border-blue-200'
-                              : 'hover:bg-gray-50 border-transparent hover:border-gray-200'
-                          }`}
+                              key={segment.id}
+                          className="group flex gap-3 p-3 rounded-xl transition"
+                          style={{
+                            border: transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase())
+                              ? '1px solid rgba(59,130,246,0.35)'
+                              : '1px solid transparent',
+                            background: transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase())
+                              ? 'rgba(59,130,246,0.08)'
+                              : 'transparent',
+                          }}
+                          onMouseEnter={e => {
+                            if (!(transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase()))) {
+                              (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-card-deep)';
+                              (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-color)';
+                            }
+                          }}
+                          onMouseLeave={e => {
+                            if (!(transcriptionSearch && segment.text.toLowerCase().includes(transcriptionSearch.toLowerCase()))) {
+                              (e.currentTarget as HTMLDivElement).style.background = 'transparent';
+                              (e.currentTarget as HTMLDivElement).style.borderColor = 'transparent';
+                            }
+                          }}
                         >
                           <div className="flex-shrink-0 pt-1 cursor-pointer" onClick={() => seekTo(segment.startTime)}>
                             <div className={`w-10 h-10 rounded-full ${speakerColors[segment.speaker] || speakerColors.default} flex items-center justify-center text-white text-xs font-bold shadow-sm`}>
