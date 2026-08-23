@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Get, UseGuards, Req, Res, Query, Delete } from '@nestjs/common';
+import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { UserRole } from '../users/role.enum';
@@ -13,6 +14,8 @@ interface RequestWithUser extends Request {
 export class AuthController {
   constructor(private readonly authService: AuthService) { }
 
+  // ── Anti-brute-force : max 3 inscriptions par minute par IP
+  @Throttle({ short: { limit: 3, ttl: 60000 }, medium: { limit: 3, ttl: 60000 } })
   @Post('register')
   register(@Body() body: {
     name: string;
@@ -23,6 +26,8 @@ export class AuthController {
     return this.authService.register(body);
   }
 
+  // ── Anti-brute-force : max 5 tentatives de connexion par minute par IP
+  @Throttle({ short: { limit: 5, ttl: 60000 }, medium: { limit: 5, ttl: 60000 } })
   @Post('login')
   login(@Body() body: { email: string; password: string }, @Req() req: RequestWithUser) {
     const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || '';
@@ -36,12 +41,14 @@ export class AuthController {
     return req.user;
   }
 
+  @SkipThrottle() // Redirection OAuth — pas de throttle sur les callbacks navigateur
   @Get('google')
   @UseGuards(AuthGuard('google'))
   async googleAuth() {
     // Déclenche la redirection vers Google
   }
 
+  @SkipThrottle()
   @Get('google/callback')
   @UseGuards(AuthGuard('google'))
   async googleAuthRedirect(@Req() req: RequestWithUser, @Res() res: Response) {

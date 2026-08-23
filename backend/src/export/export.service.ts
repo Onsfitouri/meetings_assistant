@@ -1,6 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { MeetingsService } from '../meetings/meetings.service';
-const PdfPrinter = require('pdfmake/js/printer').default;
 import { Document, Paragraph, TextRun, HeadingLevel, Packer, AlignmentType, ImageRun } from 'docx';
 import { Readable } from 'stream';
 import { WebClient } from '@slack/web-api';

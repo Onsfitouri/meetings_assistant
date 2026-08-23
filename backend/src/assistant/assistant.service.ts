@@ -44,8 +44,10 @@ export class AssistantService {
       allowedRecordingIds = [recordingId];
     } else {
       // Pour le RAG central, on récupère uniquement les IDs autorisés pour cet utilisateur
-      const allowedRecordings = await this.recordingsService.findAll(user);
-      allowedRecordingIds = allowedRecordings.map(r => r.id);
+      // Pour le RAG central, on récupère uniquement les IDs autorisés pour cet utilisateur
+      // findAll renvoie maintenant un PaginatedResult — on utilise .data pour les IDs
+      const result = await this.recordingsService.findAll(user, { page: 1, limit: 1000 });
+      allowedRecordingIds = result.data.map(r => r.id);
     }
 
     try {

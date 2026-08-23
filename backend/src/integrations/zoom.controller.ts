@@ -161,11 +161,11 @@ export class ZoomController {
       throw new BadRequestException('Aucun fichier audio fourni.');
     }
 
-    const allUsers = await this.usersService.findAll();
-    if (allUsers.length === 0) {
+    const allUsersResult = await this.usersService.findAll({ page: 1, limit: 1 });
+    if (allUsersResult.meta.total === 0) {
       throw new BadRequestException('Aucun utilisateur dans la base pour créer la réunion.');
     }
-    const defaultUser = allUsers[0];
+    const defaultUser = allUsersResult.data[0];
 
     const title = body.title || 'Nouvelle Réunion Zoom (Auto)';
 

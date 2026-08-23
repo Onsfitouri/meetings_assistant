@@ -3,6 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bull';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { WebhookModule } from './webhook/webhook.module';
@@ -32,11 +34,25 @@ import { ScoringModule } from './scoring/scoring.module';
     }),
     ScheduleModule.forRoot(),
 
+    // ── Rate Limiting : protection globale contre les abus
+    ThrottlerModule.forRoot([
+      {
+        name: 'short',   // Anti-brute-force : 10 req / 10s
+        ttl: 10000,
+        limit: 10,
+      },
+      {
+        name: 'medium',  // Usage normal : 100 req / 1 min
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
+
     // PostgreSQL
     TypeOrmModule.forRoot({
       type: 'postgres',
       host: process.env.DB_HOST || 'localhost',
-      port: 5432,
+      port: parseInt(process.env.DB_PORT || '5432', 10),
       username: process.env.DB_USERNAME || 'postgres',
       password: process.env.DB_PASSWORD || 'root12',
       database: process.env.DB_NAME || 'pfe_db',
@@ -77,6 +93,14 @@ import { ScoringModule } from './scoring/scoring.module';
     ScoringModule,
   ],
   controllers: [AppController],
-  providers: [AppService, MinioService],
+  providers: [
+    AppService,
+    MinioService,
+    // ── Rate Limiting appliqué globalement à tous les controllers
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule { }

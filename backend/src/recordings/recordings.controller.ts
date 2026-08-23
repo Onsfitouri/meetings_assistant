@@ -1,10 +1,12 @@
 import { Controller, Get, Param, Patch, Post, Body, UseGuards, NotFoundException, Req, Query } from '@nestjs/common';
+import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { RecordingsService } from './recordings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles} from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { UserRole } from '../users/role.enum';
 import { MinioService } from '../minio/minio.service';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 @Controller('recordings')
 //@UseGuards(JwtAuthGuard, RolesGuard)
@@ -14,8 +16,8 @@ export class RecordingsController {
     private readonly minioService: MinioService) { }
   
   @Get()
-  findAll(@Req() req) {
-    return this.recordingsService.findAll(req.user);
+  findAll(@Req() req, @Query() pagination: PaginationDto) {
+    return this.recordingsService.findAll(req.user, pagination);
   }
 
   @Get('search')
@@ -32,6 +34,7 @@ export class RecordingsController {
     return this.recordingsService.findOne(id, req.user);
   }
 
+  @SkipThrottle() // endpoint interne appelé par le worker Python, pas le navigateur
   @Patch(':id/transcription')
   updateTranscription(
     @Param('id') id: string,

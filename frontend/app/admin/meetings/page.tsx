@@ -12,6 +12,10 @@ interface Meeting {
   team?: { name: string };
 }
 
+interface PaginatedMeetings {
+  data: Meeting[];
+}
+
 const STATUS_MAP: Record<string, { label: string; bg: string; color: string }> = {
   processed:  { label: 'Traité',     bg: '#f0fdf4', color: '#16a34a' },
   pending:    { label: 'En attente', bg: '#fffbeb', color: '#d97706' },
@@ -42,7 +46,10 @@ export default function AdminMeetingsPage() {
   }, [search, meetings]);
 
   const fetchMeetings = async () => {
-    try { const r = await api.get('/meetings'); setMeetings(r.data); }
+    try {
+      const r = await api.get<PaginatedMeetings>('/meetings');
+      setMeetings(r.data.data);
+    }
     catch(e){console.error(e);} finally { setLoading(false); }
   };
 

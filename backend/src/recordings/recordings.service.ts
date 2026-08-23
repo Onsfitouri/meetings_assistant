@@ -10,6 +10,7 @@ import { User } from '../users/user.entity';
 import { UserRole } from '../users/role.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification.entity';
+import { PaginationDto, PaginatedResult, paginate } from '../common/dto/pagination.dto';
 
 import { SettingsService } from '../settings/settings.service';
 
@@ -251,34 +252,40 @@ export class RecordingsService {
         }
     }
 
-    async findAll(user?: User): Promise<Recording[]> {
+    async findAll(user?: User, pagination?: PaginationDto): Promise<PaginatedResult<Recording>> {
+        const page = pagination?.page ?? 1;
+        const limit = pagination?.limit ?? 10;
+        const skip = (page - 1) * limit;
+
         // Si pas d'utilisateur (appel interne) ou admin : on voit tout
         if (!user || user.role === UserRole.ADMIN) {
-            return this.recordingRepository.find({
+            const [data, total] = await this.recordingRepository.findAndCount({
                 relations: ['meeting', 'meeting.team'],
-                order: { createdAt: 'DESC' }
+                order: { createdAt: 'DESC' },
+                skip,
+                take: limit,
             });
+            return paginate(data, total, page, limit);
         }
 
         // Employé / Team Lead : voit uniquement les recordings de son équipe
         if (user.team) {
-            return this.recordingRepository.find({
-                where: {
-                    meeting: {
-                        team: { id: user.team.id }
-                    }
-                },
+            const [data, total] = await this.recordingRepository.findAndCount({
+                where: { meeting: { team: { id: user.team.id } } },
                 relations: ['meeting', 'meeting.team'],
-                order: { createdAt: 'DESC' }
+                order: { createdAt: 'DESC' },
+                skip,
+                take: limit,
             });
+            return paginate(data, total, page, limit);
         }
 
-        return [];
+        return paginate([], 0, page, limit);
     }
 
     async search(query: string, user: User): Promise<Recording[]> {
-        const allowedRecordings = await this.findAll(user);
-        const allowedIds = allowedRecordings.map(r => r.id);
+        // On récupère tous les IDs autorisés sans limite de pagination (la recherche est filtrée par pertinence)
+        const allowedIds = await this.getAllowedIds(user);
 
         if (allowedIds.length === 0) return [];
 
@@ -290,6 +297,23 @@ export class RecordingsService {
             .orderBy('recording.createdAt', 'DESC')
             .getMany();
     }
+
+    /** Méthode interne : récupère tous les IDs des recordings accessibles (sans pagination) */
+    private async getAllowedIds(user?: User): Promise<string[]> {
+        if (!user || user.role === UserRole.ADMIN) {
+            const all = await this.recordingRepository.find({ select: ['id'] });
+            return all.map(r => r.id);
+        }
+        if (user.team) {
+            const all = await this.recordingRepository.find({
+                where: { meeting: { team: { id: user.team.id } } },
+                select: ['id'],
+            });
+            return all.map(r => r.id);
+        }
+        return [];
+    }
+
 
     async findOne(id: string, user: User): Promise<Recording> {
         const recording = await this.recordingRepository.findOne({

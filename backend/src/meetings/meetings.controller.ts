@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Body, Param, UseGuards, Req, UseInterceptors, UploadedFile, BadRequestException, NotFoundException, Delete, Patch, Query, Res, ForbiddenException } from '@nestjs/common';
+import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MeetingsService } from './meetings.service';
@@ -13,6 +14,7 @@ import { Request } from 'express';
 import { User } from '../users/user.entity';
 import * as Minio from 'minio';
 import { ConfigService } from '@nestjs/config';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 interface UploadedFileLike {
   buffer: Buffer;
@@ -46,9 +48,12 @@ export class MeetingsController {
     }
 
   @Get()
-  findAll(@Req() req: RequestWithUser) {
+  findAll(
+    @Req() req: RequestWithUser,
+    @Query() pagination: PaginationDto,
+  ) {
     // On passe l'utilisateur connecté au service pour filtrer les données
-    return this.meetingsService.findAll(req.user);
+    return this.meetingsService.findAll(req.user, pagination);
   }
 
   @Get('dashboard/stats')
@@ -111,6 +116,7 @@ export class MeetingsController {
     return meeting;
   }
     @Post('upload')
+  @Throttle({ short: { limit: 3, ttl: 60000 }, medium: { limit: 10, ttl: 60000 } }) // 10 uploads / min max
   @UseInterceptors(FileInterceptor('file')) // 'file' est le nom du champ dans le formulaire
   async uploadMeeting(
     @UploadedFile() file: UploadedFileLike,
@@ -162,6 +168,7 @@ export class MeetingsController {
   }
 
   @Post(':id/upload')
+  @Throttle({ short: { limit: 3, ttl: 60000 }, medium: { limit: 10, ttl: 60000 } }) // 10 uploads / min max
   @UseInterceptors(FileInterceptor('file'))
   async uploadRecordingForExistingMeeting(
     @Param('id') id: string,

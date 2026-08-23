@@ -10,6 +10,7 @@ import { MailerService } from '../mailer/mailer.service';
 import * as crypto from 'crypto';
 import { ActivityLogsService } from '../activity-logs/activity-logs.service';
 import { ActivityCategory, ActivityStatus } from '../activity-logs/activity-log.entity';
+import { PaginationDto, PaginatedResult, paginate } from '../common/dto/pagination.dto';
 
 @Injectable()
 export class UsersService {
@@ -85,8 +86,15 @@ export class UsersService {
     return user;
   }
 
-  async findAll(): Promise<User[]> {
-    return this.userRepository.find();
+  async findAll(pagination?: PaginationDto): Promise<PaginatedResult<User>> {
+    const page = pagination?.page ?? 1;
+    const limit = pagination?.limit ?? 10;
+    const [data, total] = await this.userRepository.findAndCount({
+      order: { createdAt: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    return paginate(data, total, page, limit);
   }
 
   async findByTeam(teamId: string): Promise<User[]> {

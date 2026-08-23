@@ -110,9 +110,12 @@ def process_job(job_data):
         # 1. Download depuis MinIO
         try:
             minio_client.fget_object(os.getenv('MINIO_BUCKET'), object_key, input_file)
-            # Conversion / Compression
-            convert_audio_for_mistral(input_file, processed_file)
-            input_file = processed_file # On utilise le fichier compressé pour la suite
+            # Conversion / Compression (optionnelle)
+            try:
+                convert_audio_for_mistral(input_file, processed_file)
+                input_file = processed_file # On utilise le fichier compressé pour la suite
+            except Exception as conv_err:
+                print(f"Note: Compression audio ignorée ({conv_err}). Envoi du fichier audio original à Mistral...")
         except Exception as e:
             print(f"File Processing Error: {e}")
             return

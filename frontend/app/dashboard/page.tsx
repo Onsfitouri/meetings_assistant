@@ -26,6 +26,10 @@ interface Meeting {
   startTime?: string;
 }
 
+interface PaginatedMeetings {
+  data: Meeting[];
+}
+
 interface DashboardStats {
   totalMeetingsThisMonth: number;
   meetingsTrend: string;
@@ -64,9 +68,9 @@ export default function DashboardPage() {
   useEffect(() => {
     if (user) {
       // 1. Charger les réunions récentes
-      api.get('/meetings')
+      api.get<PaginatedMeetings>('/meetings')
         .then(res => {
-          setMeetings(res.data);
+          setMeetings(res.data.data);
         })
         .catch(err => console.error(err));
 
