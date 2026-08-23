@@ -47,10 +47,23 @@ NESTJS_API_URL  = os.getenv('NESTJS_API_URL')
 MISTRAL_API_KEY = os.getenv('MISTRAL_API_KEY')
 GROQ_API_KEY    = os.getenv('GROQ_API_KEY')
 
-# ── Juge cross-family : Groq + LLaMA 3 (gratuit, famille Meta ≠ Mistral) ──────
-# Groq offre 14 400 req/jour gratuitement — largement suffisant pour le scoring.
+# ── Juge cross-family : employé un modèle effectivement disponible sur ce compte Groq ─────
+# La clé active ne fournit pas les alias LLaMA listés dans l'ancien setup ; on retombe
+# sur un modèle réellement validé par l'API et on ignore les identifiants incompatibles.
 groq_client = Groq(api_key=GROQ_API_KEY)
-GROQ_JUDGE_MODEL = os.getenv('GROQ_JUDGE_MODEL', 'llama-3.1-8b-instant')
+GROQ_JUDGE_MODEL_CANDIDATES = []
+configured_model = os.getenv('GROQ_JUDGE_MODEL')
+if configured_model:
+    GROQ_JUDGE_MODEL_CANDIDATES.append(configured_model)
+for candidate in [
+    'allam-2-7b',
+    'qwen/qwen3.6-27b',
+    'openai/gpt-oss-20b',
+    'openai/gpt-oss-120b'
+]:
+    if candidate not in GROQ_JUDGE_MODEL_CANDIDATES:
+        GROQ_JUDGE_MODEL_CANDIDATES.append(candidate)
+GROQ_JUDGE_MODEL = GROQ_JUDGE_MODEL_CANDIDATES[0]
 
 # ── Embeddings : Mistral uniquement (similarité sémantique) ───────────────────
 embeddings_model = MistralAIEmbeddings(
@@ -100,7 +113,7 @@ def build_judge_prompt(template_str: str, inputs: dict) -> str:
 
 def llm_judge(template_str: str, inputs: dict, max_retries=4) -> dict:
     """
-    Appelle Groq (LLaMA 3.1) comme juge cross-family avec retry.
+    Appelle Groq comme juge cross-family avec retry et modèles de secours.
     - Famille : Meta LLaMA ≠ Mistral → élimine le biais same-provider
     - Gratuit : 14 400 req/jour sur Groq free tier
     - JSON mode natif pour une sortie structurée fiable
@@ -109,33 +122,42 @@ def llm_judge(template_str: str, inputs: dict, max_retries=4) -> dict:
     retry_delay = 2
 
     for attempt in range(max_retries):
-        try:
-            response = groq_client.chat.completions.create(
-                model=GROQ_JUDGE_MODEL,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "Tu es un expert en évaluation de systèmes IA multilingues (français, arabe, anglais). "
-                            "Tu dois répondre UNIQUEMENT avec un objet JSON valide, sans texte supplémentaire."
-                        )
-                    },
-                    {"role": "user", "content": prompt_text}
-                ],
-                temperature=0.1,       # Quasi-déterministe pour la reproductibilité
-                max_tokens=512,
-                response_format={"type": "json_object"}  # JSON mode natif Groq
-            )
-            text = response.choices[0].message.content.strip()
-            return json.loads(text)
+        for model_name in GROQ_JUDGE_MODEL_CANDIDATES:
+            try:
+                response = groq_client.chat.completions.create(
+                    model=model_name,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": (
+                                "Tu es un expert en évaluation de systèmes IA multilingues (français, arabe, anglais). "
+                                "Tu dois répondre UNIQUEMENT avec un objet JSON valide, sans texte supplémentaire."
+                            )
+                        },
+                        {"role": "user", "content": prompt_text}
+                    ],
+                    temperature=0.1,
+                    max_tokens=512,
+                    response_format={"type": "json_object"}
+                )
+                text = response.choices[0].message.content.strip()
+                return json.loads(text)
 
-        except Exception as e:
-            error_str = str(e)
-            # Gestion du rate limit Groq (429)
-            is_rate_limit = '429' in error_str or 'rate_limit' in error_str.lower()
-            wait = retry_delay * (4 if is_rate_limit else 2) ** attempt
-            print(f"Groq judge attempt {attempt+1}/{max_retries} failed ({error_str[:80]}). Retry in {wait}s")
-            time.sleep(wait)
+            except Exception as e:
+                error_str = str(e)
+                error_lower = error_str.lower()
+                is_404_model = '404' in error_str and 'model' in error_lower
+                is_json_validation_error = 'json_validate_failed' in error_lower or 'failed to validate json' in error_lower
+                is_rate_limit = '429' in error_str or 'rate_limit' in error_lower
+
+                if is_404_model or is_json_validation_error:
+                    print(f"Groq model {model_name} is incompatible, trying next candidate ({error_str[:120]}).")
+                    continue
+
+                wait = retry_delay * (4 if is_rate_limit else 2) ** attempt
+                print(f"Groq judge attempt {attempt+1}/{max_retries} failed on {model_name} ({error_str[:80]}). Retry in {wait}s")
+                time.sleep(wait)
+                break
 
     print("Groq judge: all retries exhausted — returning empty dict")
     return {}

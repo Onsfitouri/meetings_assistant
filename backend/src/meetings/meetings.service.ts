@@ -3,6 +3,7 @@ import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/commo
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, MoreThanOrEqual, Between } from 'typeorm';
 import { Meeting, MeetingStatus, PlatformType } from './meeting.entity';
+import { PaginationDto, PaginatedResult, paginate } from '../common/dto/pagination.dto';
 import { User } from '../users/user.entity'; 
 import { UserRole } from '../users/role.enum';
 import { Tag } from '../tags/tag.entity';
@@ -433,33 +434,46 @@ export class MeetingsService {
         return segments;
     }
 
-    async findAll(user: User): Promise<Meeting[]> {
+    async findAll(user: User, pagination?: PaginationDto): Promise<PaginatedResult<Meeting>> {
+        const page = pagination?.page ?? 1;
+        const limit = pagination?.limit ?? 10;
+        const skip = (page - 1) * limit;
+
+        let whereClause: any;
+
         // ADMIN et HR : voient toutes les réunions
         if (user.role === UserRole.ADMIN || user.role === UserRole.HR) {
-            return this.meetingRepository.find({
-                relations: ['team', 'organizer', 'recording', 'participants', 'tags']
-            });
-        }
-
-        // TEAM_LEAD : voit toutes les réunions de son équipe (membres + les siennes)
-        if (user.role === UserRole.TEAM_LEAD) {
-            return this.meetingRepository.find({
-                where: [
-                    { team: { id: user.team?.id } },
-                    { organizer: { id: user.id } },
-                ],
+            const [data, total] = await this.meetingRepository.findAndCount({
                 relations: ['team', 'organizer', 'recording', 'participants', 'tags'],
+                order: { createdAt: 'DESC' },
+                skip,
+                take: limit,
             });
+            return paginate(data, total, page, limit);
         }
 
-        // EMPLOYEE : voit uniquement les réunions où il est organisateur ou participant
-        return this.meetingRepository.find({
-            where: [
+        // TEAM_LEAD : voit toutes les réunions de son équipe
+        if (user.role === UserRole.TEAM_LEAD) {
+            whereClause = [
+                { team: { id: user.team?.id } },
+                { organizer: { id: user.id } },
+            ];
+        } else {
+            // EMPLOYEE : uniquement organisateur ou participant
+            whereClause = [
                 { organizer: { id: user.id } },
                 { participants: { id: user.id } },
-            ],
+            ];
+        }
+
+        const [data, total] = await this.meetingRepository.findAndCount({
+            where: whereClause,
             relations: ['team', 'organizer', 'recording', 'participants', 'tags'],
+            order: { createdAt: 'DESC' },
+            skip,
+            take: limit,
         });
+        return paginate(data, total, page, limit);
     }
 
 

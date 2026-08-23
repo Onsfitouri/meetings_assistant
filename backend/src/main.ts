@@ -1,7 +1,7 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { ValidationPipe, ClassSerializerInterceptor } from '@nestjs/common';
 import { AppModule } from './app.module';
-
+import helmet from 'helmet';
 import { json, urlencoded } from 'express';
 
 async function bootstrap() {
@@ -10,6 +10,9 @@ async function bootstrap() {
   // Augmenter la limite pour les grosses transcriptions (Mistral Diarization)
   app.use(json({ limit: '10mb' }));
   app.use(urlencoded({ extended: true, limit: '10mb' }));
+
+  // ── Sécurité : Headers HTTP (XSS, clickjacking, MIME sniffing…)
+  app.use(helmet());
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
@@ -24,7 +27,17 @@ async function bootstrap() {
     res.setHeader('Surrogate-Control', 'no-store');
     next();
   });
-  app.enableCors();
-  await app.listen(process.env.PORT ?? 3000);
+
+  // ── Sécurité : CORS stricte (whitelist des origines autorisées)
+  app.enableCors({
+    origin: [
+      process.env.FRONTEND_URL || 'http://localhost:3001',
+      'http://localhost:3000', // dev local
+    ],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true,
+  });
+  await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 bootstrap();

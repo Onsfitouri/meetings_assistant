@@ -26,6 +26,10 @@ interface Meeting {
   }[];
 }
 
+interface PaginatedMeetings {
+  data: Meeting[];
+}
+
 export default function MeetingsLibraryPage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -43,8 +47,8 @@ export default function MeetingsLibraryPage() {
       router.push(`/meeting/${meeting.id}`);
     } else {
       setIsLoading(true);
-      api.get('/meetings')
-        .then(res => setMeetings(res.data))
+      api.get<PaginatedMeetings>('/meetings')
+        .then(res => setMeetings(res.data.data))
         .catch(err => console.error(err))
         .finally(() => setIsLoading(false));
     }
@@ -78,8 +82,8 @@ export default function MeetingsLibraryPage() {
   // Chargement des données
   useEffect(() => {
     if (user) {
-      api.get('/meetings')
-        .then(res => setMeetings(res.data))
+      api.get<PaginatedMeetings>('/meetings')
+        .then(res => setMeetings(res.data.data))
         .catch(err => console.error(err))
         .finally(() => setIsLoading(false));
     }

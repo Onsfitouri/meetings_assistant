@@ -1,9 +1,11 @@
-import { Controller, Get, Param, UseGuards, Post, Body, Patch, Delete, Req } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, Post, Body, Patch, Delete, Req, Query } from '@nestjs/common';
+import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from './role.enum';
+import { PaginationDto } from '../common/dto/pagination.dto';
 
 @Controller('users')
 export class UsersController {
@@ -14,8 +16,27 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Get()
   @Roles(UserRole.HR, UserRole.ADMIN)
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query() pagination: PaginationDto) {
+    return this.usersService.findAll(pagination);
+  }
+
+  // ── Tous les rôles authentifiés : membres de l'équipe courante ─────────────
+
+  @UseGuards(JwtAuthGuard)
+  @Get('team')
+  findTeamMembers(@Req() req) {
+    if (!req.user.team) return [];
+    return this.usersService.findByTeam(req.user.team.id);
+  }
+
+  // ── TEAM_LEAD : détails enrichis des membres de son équipe ────────────────
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get('team/details')
+  @Roles(UserRole.TEAM_LEAD, UserRole.HR, UserRole.ADMIN)
+  findTeamMembersDetailed(@Req() req) {
+    if (!req.user.team) return [];
+    return this.usersService.findByTeamDetailed(req.user.team.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -70,25 +91,6 @@ export class UsersController {
   @Roles(UserRole.HR, UserRole.ADMIN)
   toggleActive(@Param('id') id: string) {
     return this.usersService.toggleActive(id);
-  }
-
-  // ── Tous les rôles authentifiés : membres de l'équipe courante ─────────────
-
-  @UseGuards(JwtAuthGuard)
-  @Get('team')
-  findTeamMembers(@Req() req) {
-    if (!req.user.team) return [];
-    return this.usersService.findByTeam(req.user.team.id);
-  }
-
-  // ── TEAM_LEAD : détails enrichis des membres de son équipe ────────────────
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Get('team/details')
-  @Roles(UserRole.TEAM_LEAD, UserRole.HR, UserRole.ADMIN)
-  findTeamMembersDetailed(@Req() req) {
-    if (!req.user.team) return [];
-    return this.usersService.findByTeamDetailed(req.user.team.id);
   }
 
   // ── Invitation publique (setup token, pas de JWT requis) ──────────────────
