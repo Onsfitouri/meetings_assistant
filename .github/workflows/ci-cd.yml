@@ -1,0 +1,103 @@
+name: "CI/CD — Tests → Build → Docker Hub"
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+
+jobs:
+  ci-cd:
+    runs-on: self-hosted
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: 18
+
+    # ── CI : Tests Unitaires et d'Intégration NestJS ──────────────
+    - name: Install backend dependencies
+      run: |
+        cd backend
+        npm ci
+
+    - name: Run Unit Tests (Jest)
+      run: |
+        cd backend
+        npm test -- --no-coverage --forceExit
+
+    - name: Run Integration Tests (SuperTest)
+      run: |
+        cd backend
+        npm run test:e2e -- --forceExit
+
+    # ── CD : Build & Push images vers Docker Hub ───────────────────
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
+    - name: Build and push Backend
+      uses: docker/build-push-action@v4
+      with:
+        context: ./backend
+        push: true
+        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:${{ github.ref_name }}
+
+    - name: Build and push Frontend
+      uses: docker/build-push-action@v4
+      with:
+        context: ./frontend
+        push: true
+        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:${{ github.ref_name }}
+
+    - name: Build and push AI Worker
+      uses: docker/build-push-action@v4
+      with:
+        context: ./ai_workers
+        push: true
+        tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:${{ github.ref_name }}
+
+    # ── CD : Déploiement local via docker-compose (setup Cloudflare) ──
+    - name: Deploy Application (local hybrid setup)
+      run: |
+        echo "Starting deployment on local server..."
+
+        IMAGE_TAG=${{ github.ref_name }}
+        DOCKER_USER=${{ secrets.DOCKER_USERNAME }}
+
+        # Injecter les variables de configuration dans .env
+        echo "DOCKER_USERNAME=${DOCKER_USER}" > .env
+        echo "IMAGE_TAG=${IMAGE_TAG}" >> .env
+        echo "DB_HOST=jitsi-pfe-postgres-1" >> .env
+        echo "DB_PORT=5432" >> .env
+        echo "DB_USERNAME=postgres" >> .env
+        echo "DB_NAME=pfe_db" >> .env
+        echo "REDIS_HOST=jitsi-pfe-redis-1" >> .env
+        echo "REDIS_PORT=6379" >> .env
+        echo "MINIO_ENDPOINT=jitsi-pfe-minio-1" >> .env
+        echo "MINIO_PORT=9000" >> .env
+        echo "MINIO_ACCESS_KEY=minioadmin" >> .env
+        echo "MINIO_SECRET_KEY=minioadmin123" >> .env
+        echo "MINIO_BUCKET=recordings" >> .env
+        echo "NESTJS_API_URL=http://backend:3000" >> .env
+        echo "GROQ_MODEL=llama-3.3-70b-versatile" >> .env
+
+        # Secrets sensibles
+        echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
+        echo "JWT_SECRET=${{ secrets.JWT_SECRET }}" >> .env
+        echo "JWT_EXPIRES_IN=${{ secrets.JWT_EXPIRES_IN }}" >> .env
+        echo "MISTRAL_API_KEY=${{ secrets.MISTRAL_API_KEY }}" >> .env
+        echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
+        echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> .env
+        echo "GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback" >> .env
+
+        # Télécharger les nouvelles images depuis Docker Hub puis relancer
+        sudo docker compose -f docker-compose.app.yml pull
+        sudo docker compose -f docker-compose.app.yml up -d --no-build
+
+        # Nettoyage des anciennes images
+        sudo docker image prune -f

@@ -28,3 +28,36 @@ coverage/
 # temp
 .tmp
 .temp
+
+# environments
+venv/
+.env*
+
+# next.js
+.next/
+
+# backend data
+backend/downloads/
+
+# vector db
+ai_workers/chroma_data/
+
+# Rapport PFE (document LaTeX — non lié au code de l'application)
+rapport_pfe/
+rapport_pfe_overleaf.zip
+main.tex
+main.aux
+main.fdb_latexmk
+main.fls
+main.log
+main.out
+
+# Backup base de données
+pfe_db_backup.sql
+
+# Scripts utilitaires locaux
+scripts/
+
+# Fichiers divers non applicatifs
+DEMO.md
+nginx/

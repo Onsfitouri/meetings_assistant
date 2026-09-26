@@ -1,0 +1,30 @@
+# --- Core AI & Audio ---
+# Removed: torch, faster-whisper, pyannote.audio, soundfile
+yt-dlp
+mistralai
+
+# --- LLM & Processing ---
+langchain
+langchain-mistralai
+langchain-core
+langchain-chroma
+# Removed: langchain-groq, groq
+
+# --- System & Connectors ---
+redis
+minio
+requests
+python-dotenv
+numpy
+
+# --- Document Parsing (chat RAG) ---
+PyMuPDF
+python-docx
+pdfminer.six
+watchdog
+
+# --- Scoring / Evaluation (KPIs) ---
+rouge-score       # ROUGE-1/2/L for summarization evaluation
+jiwer             # WER/CER for transcription (optional, needs reference)
+scikit-learn      # cosine_similarity utility
+groq              # Groq API — LLaMA 3 cross-family judge (gratuit, 14 400 req/jour)

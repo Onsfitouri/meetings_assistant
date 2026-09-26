@@ -4,7 +4,12 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  ManyToOne,
+  OneToMany,
+  JoinColumn,
 } from 'typeorm';
+import { Meeting } from '../meetings/meeting.entity';
+import { TranscriptSegment } from './transcript-segment.entity';
 
 export enum RecordingStatus {
   UPLOADED = 'uploaded',
@@ -50,4 +55,22 @@ export class Recording {
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  @Column({ nullable: true })
+  speakers: string;
+
+  @Column({ nullable: true })
+  diarization: string;
+
+  @ManyToOne(() => Meeting, (meeting) => meeting.recording, {
+    onDelete: 'CASCADE',
+    nullable: true,
+  })
+  @JoinColumn({ name: 'meetingId' })
+  meeting: Meeting;
+
+  @OneToMany(() => TranscriptSegment, (segment) => segment.recording, {
+    cascade: true,
+  })
+  segments: TranscriptSegment[];
 }

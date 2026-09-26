@@ -1,0 +1,428 @@
+{
+  "metadata": {
+    "project_name": "Assistant Intelligent d'Analyse et de Synthese Automatique des Reunions d'Equipe",
+    "reference": "IC_04 - SUJET 25",
+    "company": "BinitNS",
+    "objective": "Plateforme capable d'enregistrer, transcrire et resumer automatiquement les reunions (audio, visio ou chat) en generant des comptes rendus clairs, des listes de decisions et des plans d'action assignes",
+    "type": "PFE (Stage de pre-embauche, 6 mois, remunere)",
+    "global_status": "En cours - Infrastructure + Pipeline IA termines, Backend partiel, Frontend et Auth a faire",
+    "advancement_percentage": 55,
+    "development_environment": {
+      "os_dev": "Windows 11 + WSL2 (Ubuntu)",
+      "infrastructure": "Docker dans WSL2",
+      "backend_code": "Windows natif",
+      "python_code": "Windows natif (venv)",
+      "database": "PostgreSQL 18 installe nativement sur Windows"
+    }
+  },
+
+  "tech_stack": {
+    "frontend": ["Next.js", "React", "TypeScript", "Tailwind CSS"],
+    "backend": ["NestJS", "TypeScript", "TypeORM", "BullMQ", "@nestjs/bull", "@nestjs/config", "@nestjs/swagger", "class-validator", "class-transformer"],
+    "ai_workers": ["Python 3.14", "OpenAI Whisper (modele small)", "pyannote.audio 3.1 (diarisation)", "LangChain", "langchain-groq", "langchain-core", "Groq API (llama-3.3-70b-versatile)", "soundfile", "torch (CPU)", "torchaudio"],
+    "databases": ["PostgreSQL 18 (Windows natif, port 5432)", "Redis 7 Alpine (Docker WSL2, port 6379)"],
+    "storage": ["MinIO (Docker WSL2, ports 9000/9001, bucket: recordings)"],
+    "communication": ["Jitsi Meet (visioconference)", "Jibri (enregistrement serveur)", "Prosody (XMPP)", "Jicofo", "JVB"],
+    "infrastructure": ["Docker Compose", "WSL2", "Ubuntu"],
+    "queue": ["Redis + BullMQ (queues: transcription, summary, semantic)"],
+    "llm": ["Groq API (gratuit, rapide)", "llama-3.3-70b-versatile"],
+    "auth_planned": ["JWT", "Google OAuth"],
+    "deployment_target": ["Oracle Cloud Free Tier (Ubuntu 22.04, 4 vCPU, 24GB RAM)"]
+  },
+
+  "architecture": {
+    "type": "SOA (Architecture Orientee Services) - NON microservices",
+    "rationale": "PFE 6 mois, equipe 1 personne, microservices trop complexes",
+    "services": {
+      "jitsi_stack": {
+        "role": "Visioconference + enregistrement",
+        "components": ["Jitsi Meet", "Jibri", "Prosody", "Jicofo", "JVB"],
+        "network": "meet.jitsi (Docker network)",
+        "access_url": "https://meet.local:8443"
+      },
+      "nestjs_api": {
+        "role": "API Gateway principal",
+        "port": 3000,
+        "modules": ["webhook", "recordings", "meetings (vide)", "auth (a faire)", "users (a faire)"]
+      },
+      "python_ai": {
+        "role": "Workers IA",
+        "workers": ["transcription_worker.py", "llm_worker.py"]
+      },
+      "storage": {
+        "postgresql": "localhost:5432 (Windows natif)",
+        "minio": "172.22.113.200:9000 (WSL2 Docker)",
+        "redis": "172.22.113.200:6379 (WSL2 Docker)"
+      }
+    },
+    "data_flow": "Jitsi Meet -> Jibri -> finalize.sh -> MinIO (upload MP4) -> Webhook HTTP -> NestJS -> PostgreSQL (save) + Redis Queue -> transcription_worker (Whisper + pyannote) -> NestJS PATCH /transcription -> Redis Queue (summary + semantic) -> llm_worker (Groq) -> NestJS PATCH /summary + /semantic -> PostgreSQL (resultats complets)",
+    "folder_structure": {
+      "infrastructure": "~/jitsi-pfe/ (WSL2)",
+      "backend": "C:/Users/binitns/Documents/pfe/backend/",
+      "ai_workers": "C:/Users/binitns/Documents/pfe/ai_workers/",
+      "frontend": "a creer"
+    },
+    "docker_compose_files": ["docker-compose.yml", "jibri.yml"],
+    "docker_services": ["web", "prosody", "jicofo", "jvb", "jibri", "minio", "redis", "postgres"],
+    "network_resolution": {
+      "problem": "config.js servi aux deux (navigateur Windows ET Chrome Jibri) avec des besoins reseau differents",
+      "solution": "meet.local dans hosts Windows (127.0.0.1) + alias Docker reseau + fix-config.sh qui supprime le port 8443 de config.js au demarrage",
+      "fix_config_sh": "sed -i 's|meet.local:8443|meet.local|g' /config/config.js",
+      "jibri_chrome_access": "meet.local -> alias Docker -> web:443 (interne)",
+      "browser_access": "meet.local:8443 -> Docker port mapping -> web:443"
+    }
+  },
+
+  "features": [
+    {
+      "name": "Deploiement Jitsi Meet + Jibri Docker",
+      "status": "termine",
+      "details": "docker compose -f docker-compose.yml -f jibri.yml up -d"
+    },
+    {
+      "name": "Enregistrement automatique Jibri",
+      "status": "termine",
+      "details": "Jibri rejoint la salle, enregistre en MP4, stocke dans /tmp/jibri/recordings/"
+    },
+    {
+      "name": "Resolution reseau meet.local",
+      "status": "termine",
+      "details": "hosts Windows + alias Docker + fix-config.sh monte comme volume cont-init.d"
+    },
+    {
+      "name": "fix-config.sh permanent",
+      "status": "termine",
+      "details": "Monte dans /etc/cont-init.d/99-fix-config, s'execute automatiquement au demarrage"
+    },
+    {
+      "name": "MinIO deploiement + bucket recordings",
+      "status": "termine",
+      "details": "Console: http://localhost:9001, credentials: minioadmin/minioadmin123"
+    },
+    {
+      "name": "finalize.sh upload automatique MinIO",
+      "status": "termine",
+      "details": "Script bash appele par Jibri apres enregistrement, utilise mc pour uploader le MP4"
+    },
+    {
+      "name": "mc (MinIO Client) dans Jibri",
+      "status": "termine_non_persistant",
+      "details": "mc installe via curl dans le container Jibri. NON persistant si docker compose down+up. Solution: script start.sh non encore cree"
+    },
+    {
+      "name": "Redis deploiement",
+      "status": "termine",
+      "details": "Redis 7 Alpine dans Docker, port 6379 expose"
+    },
+    {
+      "name": "PostgreSQL",
+      "status": "termine",
+      "details": "PostgreSQL 18 installe nativement sur Windows, base pfe_db cree, accessible sur localhost:5432"
+    },
+    {
+      "name": "Backend NestJS - Setup",
+      "status": "termine",
+      "details": "NestJS 11, TypeORM, BullMQ, ConfigModule configures"
+    },
+    {
+      "name": "Backend NestJS - Module Webhook",
+      "status": "termine",
+      "details": "POST /webhook/minio reçoit les evenements MinIO, filtre MP4/WAV/MP3, appelle RecordingsService"
+    },
+    {
+      "name": "Backend NestJS - Module Recordings",
+      "status": "termine",
+      "details": "Entity Recording, CRUD partiel, PATCH /transcription /summary /semantic, queues BullMQ"
+    },
+    {
+      "name": "Webhook MinIO -> NestJS automatique",
+      "status": "termine",
+      "details": "MinIO configured avec notify_webhook:nestjs endpoint=http://172.22.112.1:3000/webhook/minio, events sur .mp4 .wav .mp3"
+    },
+    {
+      "name": "Worker Python Whisper - Transcription",
+      "status": "termine",
+      "details": "Transcription par segments avec attribution speaker, fusion des segments consecutifs du meme speaker"
+    },
+    {
+      "name": "Worker Python pyannote - Diarisation speakers",
+      "status": "termine",
+      "details": "pyannote/speaker-diarization-3.1, soundfile pour chargement audio, .speaker_diarization.itertracks()"
+    },
+    {
+      "name": "Worker Python LLM - Resume + Analyse semantique",
+      "status": "termine",
+      "details": "Groq llama-3.3-70b-versatile, LangChain, prompts JSON structures, nettoyage backticks"
+    },
+    {
+      "name": "Support multi-formats audio",
+      "status": "termine",
+      "details": "MP4, WAV, MP3 supportes. Conversion ffmpeg vers WAV 16kHz Mono si necessaire"
+    },
+    {
+      "name": "Test scalabilite Redis Queue",
+      "status": "termine",
+      "details": "3 jobs simultanes traites sequentiellement par 1 worker. Plusieurs workers possibles en parallele"
+    },
+    {
+      "name": "Module Auth JWT + Google OAuth",
+      "status": "a_faire",
+      "priority": 1
+    },
+    {
+      "name": "Module Users / Departments / Teams",
+      "status": "a_faire",
+      "priority": 2,
+      "details": "Departements: RH et Technique. Dept Technique: 5 clients, chaque equipe a son client"
+    },
+    {
+      "name": "Module Meetings CRUD",
+      "status": "a_faire",
+      "priority": 3
+    },
+    {
+      "name": "Scoring des resultats LLM",
+      "status": "a_faire",
+      "priority": 4,
+      "details": "Discute mais non implemente. Options: LLM auto-evalue, metriques ROUGE/WER, feedback utilisateur"
+    },
+    {
+      "name": "Frontend Next.js",
+      "status": "a_faire",
+      "priority": 5,
+      "details": "Login, Dashboard, Page reunions, Integration Jitsi iFrame, Page transcription+resume, Export PDF"
+    },
+    {
+      "name": "Script start.sh",
+      "status": "a_faire",
+      "priority": 2,
+      "details": "Automatiser: docker compose up + reinstaller mc + configurer alias MinIO"
+    },
+    {
+      "name": "Deploiement Oracle Cloud",
+      "status": "a_faire",
+      "priority": 6,
+      "details": "Ubuntu 22.04, 4 vCPU, 24GB RAM, domaine + SSL Let's Encrypt"
+    }
+  ],
+
+  "codebase": {
+    "infrastructure": {
+      "env_file": {
+        "path": "~/jitsi-pfe/.env",
+        "content": "CONFIG=~/.jitsi-meet-cfg\nHTTP_PORT=8000\nHTTPS_PORT=8443\nTZ=UTC\nPUBLIC_URL=https://meet.local:8443\nENABLE_RECORDING=1\nJVB_ADVERTISE_IPS=127.0.0.1\nXMPP_DOMAIN=meet.jitsi\nXMPP_AUTH_DOMAIN=auth.meet.jitsi\nXMPP_INTERNAL_MUC_DOMAIN=internal-muc.meet.jitsi\nXMPP_MUC_DOMAIN=muc.meet.jitsi\nXMPP_RECORDER_DOMAIN=recorder.meet.jitsi\nXMPP_SERVER=prosody\nJIBRI_RECORDER_USER=recorder\nJIBRI_XMPP_USER=jibri\nJIBRI_XMPP_SERVER=prosody\nJIBRI_BREWERY_MUC=jibribrewery\nJIBRI_RECORDING_DIR=/tmp/jibri/recordings\nJIBRI_FINALIZE_RECORDING_SCRIPT_PATH=/config/finalize.sh\nJIBRI_INSTANCE_ID=jibri-1\nIGNORE_CERTIFICATE_ERRORS=1"
+      },
+      "fix_config_sh": {
+        "path": "~/jitsi-pfe/fix-config.sh",
+        "content": "#!/bin/bash\nsed -i 's|meet.local:8443|meet.local|g' /config/config.js",
+        "note": "Monte dans docker-compose.yml: ./fix-config.sh:/etc/cont-init.d/99-fix-config:Z"
+      },
+      "finalize_sh": {
+        "path": "~/jitsi-pfe/finalize.sh",
+        "content": "#!/bin/bash\nRECORDING_DIR=$1\nSESSION_ID=$(basename $RECORDING_DIR)\necho \"Finalizing recording: $SESSION_ID\"\necho \"Recording dir: $RECORDING_DIR\"\nMP4_FILE=$(find $RECORDING_DIR -name \"*.mp4\" | head -1)\nif [ -z \"$MP4_FILE\" ]; then\n    echo \"No MP4 file found in $RECORDING_DIR\"\n    exit 1\nfi\necho \"Found MP4: $MP4_FILE\"\nmc alias set myminio http://minio:9000 minioadmin minioadmin123\nmc cp \"$MP4_FILE\" \"myminio/recordings/$SESSION_ID.mp4\"\necho \"Upload successful: $SESSION_ID.mp4\""
+      },
+      "docker_compose_additions": {
+        "web_network_alias": "networks:\n  meet.jitsi:\n    aliases:\n      - meet.local",
+        "minio_service": "minio:\n  image: minio/minio:latest\n  restart: ${RESTART_POLICY:-unless-stopped}\n  ports:\n    - '9000:9000'\n    - '9001:9001'\n  environment:\n    - MINIO_ROOT_USER=minioadmin\n    - MINIO_ROOT_PASSWORD=minioadmin123\n  volumes:\n    - ${CONFIG}/minio:/data\n  command: server /data --console-address \":9001\"\n  networks:\n    meet.jitsi:\n      aliases:\n        - minio",
+        "redis_service": "redis:\n  image: redis:7-alpine\n  restart: ${RESTART_POLICY:-unless-stopped}\n  ports:\n    - '6379:6379'\n  volumes:\n    - ${CONFIG}/redis:/data\n  networks:\n    meet.jitsi:\n      aliases:\n        - redis",
+        "postgres_service": "postgres:\n  image: postgres:15-alpine\n  restart: ${RESTART_POLICY:-unless-stopped}\n  ports:\n    - '5432:5432'\n  environment:\n    - POSTGRES_USER=postgres\n    - POSTGRES_PASSWORD=postgres\n    - POSTGRES_DB=pfe_db\n  volumes:\n    - ${CONFIG}/postgres:/var/lib/postgresql/data\n  networks:\n    meet.jitsi:\n      aliases:\n        - postgres"
+      }
+    },
+    "backend": {
+      "env_file": {
+        "path": "C:/Users/binitns/Documents/pfe/backend/.env",
+        "content": "PORT=3000\nDB_HOST=localhost\nDB_PORT=5432\nDB_USERNAME=postgres\nDB_PASSWORD=root12\nDB_NAME=pfe_db\nREDIS_HOST=172.22.113.200\nREDIS_PORT=6379\nMINIO_ENDPOINT=localhost\nMINIO_PORT=9000\nMINIO_ACCESS_KEY=minioadmin\nMINIO_SECRET_KEY=minioadmin123\nMINIO_BUCKET=recordings\nJWT_SECRET=your_jwt_secret_key\nJWT_EXPIRES_IN=7d"
+      },
+      "app_module_ts": {
+        "path": "src/app.module.ts",
+        "content": "import { Module } from '@nestjs/common';\nimport { ConfigModule, ConfigService } from '@nestjs/config';\nimport { TypeOrmModule } from '@nestjs/typeorm';\nimport { BullModule } from '@nestjs/bull';\nimport { AppController } from './app.controller';\nimport { AppService } from './app.service';\nimport { WebhookModule } from './webhook/webhook.module';\nimport { MeetingsModule } from './meetings/meetings.module';\nimport { RecordingsModule } from './recordings/recordings.module';\n\n@Module({\n  imports: [\n    ConfigModule.forRoot({ isGlobal: true }),\n    TypeOrmModule.forRoot({\n      type: 'postgres',\n      host: 'localhost',\n      port: 5432,\n      username: 'postgres',\n      password: 'root12',\n      database: 'pfe_db',\n      entities: [__dirname + '/**/*.entity{.ts,.js}'],\n      synchronize: true,\n      extra: { options: '-c client_encoding=UTF8' },\n    }),\n    BullModule.forRoot({\n      redis: {\n        host: '172.22.113.200',\n        port: 6379,\n      },\n    }),\n    WebhookModule,\n    MeetingsModule,\n    RecordingsModule,\n  ],\n  controllers: [AppController],\n  providers: [AppService],\n})\nexport class AppModule {}"
+      },
+      "recording_entity_ts": {
+        "path": "src/recordings/recording.entity.ts",
+        "content": "import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';\n\nexport enum RecordingStatus {\n  UPLOADED = 'uploaded',\n  TRANSCRIBING = 'transcribing',\n  TRANSCRIBED = 'transcribed',\n  SUMMARIZING = 'summarizing',\n  COMPLETED = 'completed',\n  FAILED = 'failed',\n}\n\n@Entity('recordings')\nexport class Recording {\n  @PrimaryGeneratedColumn('uuid')\n  id: string;\n\n  @Column()\n  sessionId: string;\n\n  @Column()\n  minioUrl: string;\n\n  @Column({ nullable: true })\n  duration: number;\n\n  @Column({ type: 'enum', enum: RecordingStatus, default: RecordingStatus.UPLOADED })\n  status: RecordingStatus;\n\n  @Column({ nullable: true })\n  transcription: string;\n\n  @Column({ nullable: true })\n  speakers: string;\n\n  @Column({ nullable: true, type: 'text' })\n  diarization: string;\n\n  @Column({ nullable: true })\n  summary: string;\n\n  @Column({ nullable: true })\n  semanticAnalysis: string;\n\n  @CreateDateColumn()\n  createdAt: Date;\n\n  @UpdateDateColumn()\n  updatedAt: Date;\n}"
+      },
+      "recordings_service_ts": {
+        "path": "src/recordings/recordings.service.ts",
+        "content": "import { Injectable, Logger, NotFoundException } from '@nestjs/common';\nimport { InjectRepository } from '@nestjs/typeorm';\nimport { Repository } from 'typeorm';\nimport { InjectQueue } from '@nestjs/bull';\nimport { Queue } from 'bull';\nimport { Recording, RecordingStatus } from './recording.entity';\n\n@Injectable()\nexport class RecordingsService {\n  private readonly logger = new Logger(RecordingsService.name);\n\n  constructor(\n    @InjectRepository(Recording)\n    private recordingRepository: Repository<Recording>,\n    @InjectQueue('transcription') private transcriptionQueue: Queue,\n    @InjectQueue('summary') private summaryQueue: Queue,\n    @InjectQueue('semantic') private semanticQueue: Queue,\n  ) {}\n\n  async createFromWebhook(sessionId: string, minioUrl: string, objectKey: string): Promise<Recording> {\n    const recording = this.recordingRepository.create({\n      sessionId,\n      minioUrl,\n      status: RecordingStatus.UPLOADED,\n    });\n    await this.recordingRepository.save(recording);\n    try {\n      await this.transcriptionQueue.add('transcribe', {\n        recordingId: recording.id,\n        sessionId,\n        minioUrl,\n        objectKey,\n      });\n      this.logger.log(`Recording ${recording.id} queued for transcription`);\n    } catch (e) {\n      this.logger.warn(`Redis unavailable - transcription job not queued: ${e.message}`);\n    }\n    return recording;\n  }\n\n  async updateStatus(id: string, status: RecordingStatus): Promise<void> {\n    await this.recordingRepository.update(id, { status });\n  }\n\n  async updateTranscription(id: string, transcription: string, speakers?: string[], diarization?: any[]): Promise<void> {\n    await this.recordingRepository.update(id, {\n      transcription,\n      speakers: speakers ? JSON.stringify(speakers) : undefined,\n      diarization: diarization ? JSON.stringify(diarization) : undefined,\n      status: RecordingStatus.TRANSCRIBED,\n    });\n    try {\n      await this.summaryQueue.add('summarize', { recordingId: id, transcription });\n      await this.semanticQueue.add('analyze', { recordingId: id, transcription });\n    } catch (e) {\n      this.logger.warn(`Redis unavailable - summary/semantic jobs not queued: ${e.message}`);\n    }\n  }\n\n  async updateSummary(id: string, summary: any): Promise<void> {\n    await this.recordingRepository.update(id, {\n      summary: JSON.stringify(summary),\n      status: RecordingStatus.COMPLETED,\n    });\n    this.logger.log(`Summary saved for recording: ${id}`);\n  }\n\n  async updateSemantic(id: string, semantic: any): Promise<void> {\n    await this.recordingRepository.update(id, {\n      semanticAnalysis: JSON.stringify(semantic),\n    });\n    this.logger.log(`Semantic analysis saved for recording: ${id}`);\n  }\n\n  async findAll(): Promise<Recording[]> {\n    return this.recordingRepository.find();\n  }\n\n  async findOne(id: string): Promise<Recording> {\n    const recording = await this.recordingRepository.findOne({ where: { id } });\n    if (!recording) throw new NotFoundException(`Recording #${id} not found`);\n    return recording;\n  }\n}"
+      },
+      "recordings_controller_ts": {
+        "path": "src/recordings/recordings.controller.ts",
+        "content": "import { Controller, Get, Param, Patch, Body } from '@nestjs/common';\nimport { RecordingsService } from './recordings.service';\n\n@Controller('recordings')\nexport class RecordingsController {\n  constructor(private readonly recordingsService: RecordingsService) {}\n\n  @Get()\n  findAll() { return this.recordingsService.findAll(); }\n\n  @Get(':id')\n  findOne(@Param('id') id: string) { return this.recordingsService.findOne(id); }\n\n  @Patch(':id/transcription')\n  updateTranscription(@Param('id') id: string, @Body() body: { transcription: string; speakers?: string[]; diarization?: any[] }) {\n    return this.recordingsService.updateTranscription(id, body.transcription, body.speakers, body.diarization);\n  }\n\n  @Patch(':id/summary')\n  updateSummary(@Param('id') id: string, @Body() body: any) {\n    return this.recordingsService.updateSummary(id, body);\n  }\n\n  @Patch(':id/semantic')\n  updateSemantic(@Param('id') id: string, @Body() body: any) {\n    return this.recordingsService.updateSemantic(id, body);\n  }\n}"
+      },
+      "webhook_controller_ts": {
+        "path": "src/webhook/webhook.controller.ts",
+        "content": "import { Controller, Post, Body, HttpCode, Logger } from '@nestjs/common';\nimport { WebhookService, MinioEvent } from './webhook.service';\n\n@Controller('webhook')\nexport class WebhookController {\n  private readonly logger = new Logger(WebhookController.name);\n  constructor(private readonly webhookService: WebhookService) {}\n\n  @Post('minio')\n  @HttpCode(200)\n  async handleMinio(@Body() event: MinioEvent) {\n    this.logger.log('POST /webhook/minio received');\n    return this.webhookService.handleMinioEvent(event);\n  }\n}"
+      },
+      "webhook_service_ts": {
+        "path": "src/webhook/webhook.service.ts",
+        "content": "import { Injectable, Logger } from '@nestjs/common';\nimport { RecordingsService } from '../recordings/recordings.service';\n\nexport interface MinioEvent {\n  EventName: string;\n  Records: Array<{ s3: { object: { key: string; size?: number; eTag?: string } } }>;\n}\n\n@Injectable()\nexport class WebhookService {\n  private readonly logger = new Logger(WebhookService.name);\n  constructor(private readonly recordingsService: RecordingsService) {}\n\n  async handleMinioEvent(event: MinioEvent): Promise<any> {\n    const { EventName, Records } = event;\n    this.logger.log(`Received MinIO event: ${EventName}`);\n    if (!Records || Records.length === 0) return { received: true };\n\n    const key = Records[0]?.s3?.object?.key;\n    if (!key?.match(/\\.(mp4|mp3|wav|m4a)$/i)) {\n      this.logger.warn(`Not a supported audio/video file, ignored: ${key}`);\n      return { received: true, message: 'Not a supported file, ignored' };\n    }\n\n    if (['s3:ObjectCreated:Put', 's3:ObjectCreated:CompleteMultipartUpload', 's3:ObjectCreated:Copy'].includes(EventName)) {\n      const sessionId = key.replace(/\\.(mp4|mp3|wav|m4a)$/i, '');\n      const minioUrl = `http://localhost:9000/recordings/${key}`;\n      this.logger.log(`New recording detected: ${sessionId}`);\n      const recording = await this.recordingsService.createFromWebhook(sessionId, minioUrl, key);\n      this.logger.log(`Recording saved in DB: ${recording.id}`);\n      return { received: true, recordingId: recording.id, key };\n    }\n    return { received: true, message: 'Event ignored' };\n  }\n}"
+      },
+      "recordings_module_ts": {
+        "path": "src/recordings/recordings.module.ts",
+        "content": "import { Module } from '@nestjs/common';\nimport { TypeOrmModule } from '@nestjs/typeorm';\nimport { BullModule } from '@nestjs/bull';\nimport { RecordingsController } from './recordings.controller';\nimport { RecordingsService } from './recordings.service';\nimport { Recording } from './recording.entity';\n\n@Module({\n  imports: [\n    TypeOrmModule.forFeature([Recording]),\n    BullModule.registerQueue({ name: 'transcription' }),\n    BullModule.registerQueue({ name: 'summary' }),\n    BullModule.registerQueue({ name: 'semantic' }),\n  ],\n  controllers: [RecordingsController],\n  providers: [RecordingsService],\n  exports: [RecordingsService],\n})\nexport class RecordingsModule {}"
+      },
+      "webhook_module_ts": {
+        "path": "src/webhook/webhook.module.ts",
+        "content": "import { Module } from '@nestjs/common';\nimport { WebhookController } from './webhook.controller';\nimport { WebhookService } from './webhook.service';\nimport { RecordingsModule } from '../recordings/recordings.module';\n\n@Module({\n  imports: [RecordingsModule],\n  controllers: [WebhookController],\n  providers: [WebhookService],\n})\nexport class WebhookModule {}"
+      }
+    },
+    "ai_workers": {
+      "env_file": {
+        "path": "C:/Users/binitns/Documents/pfe/ai_workers/.env",
+        "content": "REDIS_HOST=172.22.113.200\nREDIS_PORT=6379\nDB_HOST=localhost\nDB_PORT=5432\nDB_USERNAME=postgres\nDB_PASSWORD=root12\nDB_NAME=pfe_db\nMINIO_ENDPOINT=172.22.113.200\nMINIO_PORT=9000\nMINIO_ACCESS_KEY=minioadmin\nMINIO_SECRET_KEY=minioadmin123\nMINIO_BUCKET=recordings\nNESTJS_API_URL=http://localhost:3000\nGROQ_API_KEY=<your_groq_api_key>\nGROQ_MODEL=llama-3.3-70b-versatile\nHF_TOKEN=<your_huggingface_token>"
+      },
+      "transcription_worker_py": {
+        "path": "C:/Users/binitns/Documents/pfe/ai_workers/transcription_worker.py",
+        "content": "import os\nimport sys\nimport json\nimport time\nimport tempfile\nimport requests\nimport whisper\nimport torch\nimport soundfile as sf\nimport numpy as np\nimport subprocess\nfrom pyannote.audio import Pipeline\nfrom redis import Redis\nfrom minio import Minio\nfrom dotenv import load_dotenv\n\nsys.stdout.reconfigure(encoding='utf-8')\nload_dotenv()\n\nredis_client = Redis(\n    host=os.getenv('REDIS_HOST', 'localhost'),\n    port=int(os.getenv('REDIS_PORT', '6379')),\n    decode_responses=True\n)\n\nminio_client = Minio(\n    f\"{os.getenv('MINIO_ENDPOINT')}:{os.getenv('MINIO_PORT')}\",\n    access_key=os.getenv('MINIO_ACCESS_KEY'),\n    secret_key=os.getenv('MINIO_SECRET_KEY'),\n    secure=False\n)\n\nNESTJS_API_URL = os.getenv('NESTJS_API_URL')\nHF_TOKEN = os.getenv('HF_TOKEN')\n\nprint('Loading Whisper model...')\nmodel = whisper.load_model('small')\nprint('Whisper model loaded!')\n\nprint('Loading diarization pipeline...')\ndiarization_pipeline = Pipeline.from_pretrained(\n    'pyannote/speaker-diarization-3.1',\n    token=HF_TOKEN\n)\nprint('Diarization pipeline loaded!')\n\ndef convert_to_wav(input_path: str) -> str:\n    output_path = input_path.rsplit('.', 1)[0] + '_processed.wav'\n    command = ['ffmpeg', '-i', input_path, '-ar', '16000', '-ac', '1', '-y', output_path]\n    try:\n        subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n    except subprocess.CalledProcessError as e:\n        print(f'FFmpeg error: {e.stderr.decode()}')\n        raise\n    return output_path\n\ndef diarize(audio_path: str) -> list:\n    print('Running diarization...')\n    waveform, sr = sf.read(audio_path)\n    waveform_tensor = torch.tensor(waveform).float()\n    if waveform_tensor.ndim == 1:\n        waveform_tensor = waveform_tensor.unsqueeze(0)\n    else:\n        waveform_tensor = waveform_tensor.T\n    diarization = diarization_pipeline({'waveform': waveform_tensor, 'sample_rate': sr})\n    segments = []\n    for turn, _, speaker in diarization.speaker_diarization.itertracks(yield_label=True):\n        segments.append({'start': round(turn.start, 2), 'end': round(turn.end, 2), 'speaker': speaker})\n    print(f'Diarization done: {len(segments)} segments, speakers: {set(s[\"speaker\"] for s in segments)}')\n    return segments\n\ndef transcribe_segments(audio_path: str, diar_segments: list) -> str:\n    print('Transcribing segments with Whisper...')\n    waveform, sr = sf.read(audio_path)\n    if waveform.dtype != np.float32:\n        waveform = waveform.astype(np.float32)\n    transcript_lines = []\n    for seg in diar_segments:\n        start_sample = int(seg['start'] * sr)\n        end_sample = min(int(seg['end'] * sr), len(waveform))\n        if start_sample >= end_sample:\n            continue\n        segment_audio = waveform[start_sample:end_sample]\n        try:\n            result = model.transcribe(segment_audio)\n            text = result['text'].strip()\n            if text:\n                transcript_lines.append(f\"{seg['speaker']}: {text}\")\n        except Exception as e:\n            print(f'Error transcribing segment {seg}: {e}')\n    return merge_consecutive_segments(transcript_lines)\n\ndef merge_consecutive_segments(transcript_lines: list) -> str:\n    if not transcript_lines:\n        return ''\n    merged = []\n    current_speaker = None\n    current_text = []\n    for line in transcript_lines:\n        if ':' not in line:\n            continue\n        speaker, text = line.split(':', 1)\n        speaker = speaker.strip()\n        text = text.strip()\n        if speaker == current_speaker:\n            current_text.append(text)\n        else:\n            if current_speaker is not None:\n                merged.append(f\"{current_speaker}: {' '.join(current_text)}\")\n            current_speaker = speaker\n            current_text = [text]\n    if current_speaker is not None:\n        merged.append(f\"{current_speaker}: {' '.join(current_text)}\")\n    return '\\n'.join(merged)\n\ndef process_transcription(job_data: dict):\n    recording_id = job_data.get('recordingId')\n    session_id = job_data.get('sessionId')\n    object_key = job_data.get('objectKey') or f\"{session_id}.wav\"\n    print(f'Target MinIO Object: {object_key}')\n    file_ext = os.path.splitext(object_key)[1].lower() or '.wav'\n    tmp_input_path = os.path.join(tempfile.gettempdir(), f'{session_id}{file_ext}')\n    tmp_wav_path = os.path.join(tempfile.gettempdir(), f'{session_id}_processed.wav')\n    print(f'Processing transcription for recording: {recording_id}')\n    try:\n        if os.path.exists(tmp_input_path):\n            os.unlink(tmp_input_path)\n        minio_client.fget_object(os.getenv('MINIO_BUCKET'), object_key, tmp_input_path)\n        print(f'Downloaded file: {tmp_input_path}')\n        need_conversion = True\n        try:\n            info = sf.info(tmp_input_path)\n            if info.format == 'WAV' and info.samplerate == 16000 and info.channels == 1:\n                need_conversion = False\n                tmp_wav_path = tmp_input_path\n        except Exception:\n            pass\n        if need_conversion:\n            print(f'Converting to WAV: {tmp_wav_path}')\n            tmp_wav_path = convert_to_wav(tmp_input_path)\n        diar_segments = diarize(tmp_wav_path)\n        transcription = transcribe_segments(tmp_wav_path, diar_segments)\n        print(f'Transcription done (length: {len(transcription)})')\n        unique_speakers = list(set(s['speaker'] for s in diar_segments))\n        response = requests.patch(\n            f\"{NESTJS_API_URL}/recordings/{recording_id}/transcription\",\n            json={'transcription': transcription, 'speakers': unique_speakers, 'diarization': diar_segments},\n            headers={'Content-Type': 'application/json; charset=utf-8'},\n            timeout=30\n        )\n        print(f'NestJS updated: {response.status_code}')\n        if os.path.exists(tmp_input_path):\n            try: os.unlink(tmp_input_path)\n            except: pass\n        if need_conversion and os.path.exists(tmp_wav_path):\n            try: os.unlink(tmp_wav_path)\n            except: pass\n    except Exception as e:\n        print(f'Error processing transcription: {e}')\n        raise\n\ndef main():\n    print('Transcription worker started, waiting for jobs...')\n    while True:\n        try:\n            job = redis_client.blpop('bull:transcription:wait', timeout=5)\n            if job:\n                _, job_id = job\n                print(f'Got job ID: {job_id}')\n                job_data_raw = redis_client.hget(f'bull:transcription:{job_id}', 'data')\n                if job_data_raw:\n                    job_data = json.loads(job_data_raw)\n                    process_transcription(job_data)\n        except KeyboardInterrupt:\n            print('Worker stopped')\n            break\n        except Exception as e:\n            print(f'Worker error: {e}')\n            time.sleep(2)\n\nif __name__ == '__main__':\n    main()"
+      },
+      "llm_worker_py": {
+        "path": "C:/Users/binitns/Documents/pfe/ai_workers/llm_worker.py",
+        "content": "import os\nimport re\nimport json\nimport time\nimport requests\nfrom redis import Redis\nfrom dotenv import load_dotenv\nfrom langchain_groq import ChatGroq\nfrom langchain_core.prompts import ChatPromptTemplate\n\nload_dotenv()\n\nredis_client = Redis(\n    host=os.getenv('REDIS_HOST'),\n    port=int(os.getenv('REDIS_PORT')),\n    decode_responses=True\n)\n\nNESTJS_API_URL = os.getenv('NESTJS_API_URL')\n\nllm = ChatGroq(\n    api_key=os.getenv('GROQ_API_KEY'),\n    model=os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile'),\n    temperature=0.3\n)\n\nsummary_prompt = ChatPromptTemplate.from_template(\"\"\"\nTu es un assistant specialise dans l'analyse de reunions professionnelles.\nAnalyse la transcription suivante et genere un compte rendu structure.\nTranscription:\n{transcription}\nGenere un JSON avec cette structure exacte:\n{{\"summary\": \"resume court en 3-5 phrases\", \"decisions\": [\"decision 1\"], \"action_items\": [{{\"task\": \"tache\", \"assignee\": \"personne si mentionnee\", \"deadline\": \"delai si mentionne\"}}], \"key_points\": [\"point cle 1\"]}}\nReponds UNIQUEMENT avec le JSON, sans texte supplementaire.\n\"\"\")\n\nsemantic_prompt = ChatPromptTemplate.from_template(\"\"\"\nTu es un expert en analyse semantique de contenu.\nAnalyse la transcription suivante d'une reunion professionnelle.\nTranscription:\n{transcription}\nGenere un JSON avec cette structure exacte:\n{{\"main_topics\": [\"sujet 1\"], \"keywords\": [\"mot cle 1\"], \"concepts\": [\"concept 1\"], \"tone\": \"professionnel/detendu/tendu/neutre\", \"language\": \"langue detectee\"}}\nReponds UNIQUEMENT avec le JSON, sans texte supplementaire.\n\"\"\")\n\ndef clean_json_response(text: str) -> str:\n    text = re.sub(r'```(?:json)?\\s*', '', text)\n    text = text.replace('```', '')\n    return text.strip()\n\ndef process_summary(job_data: dict):\n    recording_id = job_data.get('recordingId')\n    transcription = job_data.get('transcription')\n    print(f'Processing summary for recording: {recording_id}')\n    chain = summary_prompt | llm\n    response = chain.invoke({'transcription': transcription})\n    result = json.loads(clean_json_response(response.content))\n    print(f'Summary generated: {result[\"summary\"][:100]}...')\n    resp = requests.patch(f\"{NESTJS_API_URL}/recordings/{recording_id}/summary\", json=result, timeout=30)\n    print(f'Summary response: {resp.status_code}')\n\ndef process_semantic(job_data: dict):\n    recording_id = job_data.get('recordingId')\n    transcription = job_data.get('transcription')\n    print(f'Processing semantic analysis for recording: {recording_id}')\n    chain = semantic_prompt | llm\n    response = chain.invoke({'transcription': transcription})\n    print(f'RAW RESPONSE: {response.content}')\n    result = json.loads(clean_json_response(response.content.strip()))\n    print(f'Semantic analysis done: topics={result[\"main_topics\"]}')\n    resp = requests.patch(f\"{NESTJS_API_URL}/recordings/{recording_id}/semantic\", json=result, timeout=30)\n    print(f'Semantic response: {resp.status_code}')\n\ndef main():\n    print('LLM Worker started, waiting for jobs...')\n    while True:\n        try:\n            job = redis_client.blpop(['bull:summary:wait', 'bull:semantic:wait'], timeout=5)\n            if job:\n                queue_name, job_id = job\n                print(f'Got job ID: {job_id} from queue: {queue_name}')\n                queue_short = queue_name.split(':')[1]\n                job_data_raw = redis_client.hget(f'bull:{queue_short}:{job_id}', 'data')\n                if job_data_raw:\n                    job_data = json.loads(job_data_raw)\n                    if 'summary' in queue_name:\n                        process_summary(job_data)\n                    elif 'semantic' in queue_name:\n                        process_semantic(job_data)\n        except KeyboardInterrupt:\n            print('LLM Worker stopped')\n            break\n        except Exception as e:\n            print(f'Worker error: {e}')\n            time.sleep(2)\n\nif __name__ == '__main__':\n    main()"
+      }
+    }
+  },
+
+  "unresolved_issues": [
+    {
+      "id": "ISSUE-01",
+      "title": "mc (MinIO Client) non persistant dans Jibri",
+      "description": "mc est installe manuellement dans le container Jibri via curl. Si docker compose down + up est execute, mc est perdu et finalize.sh echoue silencieusement.",
+      "workaround": "Ne pas faire docker compose down. Si necessaire, reinstaller: docker exec -u root jitsi-pfe-jibri-1 bash -c 'curl -o /usr/local/bin/mc https://dl.min.io/client/mc/release/linux-amd64/mc && chmod +x /usr/local/bin/mc'",
+      "solution_proposee": "Creer un script start.sh qui reinstalle mc automatiquement apres docker compose up"
+    },
+    {
+      "id": "ISSUE-02",
+      "title": "Encodage PostgreSQL - caracteres accentues dans psql terminal",
+      "description": "Le terminal psql Windows affiche mal les caracteres UTF-8 (ex: reunion -> r├®union). Les donnees sont correctes en base, c'est uniquement l'affichage terminal.",
+      "workaround": "Utiliser pgAdmin pour visualiser les donnees. SET client_encoding = 'UTF8' dans psql.",
+      "status": "cosmetic_only"
+    },
+    {
+      "id": "ISSUE-03",
+      "title": "torchcodec non installe correctement sur Windows",
+      "description": "pyannote.audio affiche un warning au demarrage sur l'absence de torchcodec/FFmpeg DLLs. N'est pas bloquant car on utilise soundfile pour le chargement audio.",
+      "workaround": "Utiliser soundfile + torch.tensor au lieu de torchaudio pour charger l'audio",
+      "status": "contourne"
+    },
+    {
+      "id": "ISSUE-04",
+      "title": "IP WSL2 change au redemarrage Windows",
+      "description": "L'IP WSL2 (172.22.113.200) peut changer apres redemarrage Windows. NestJS et ai_workers utilisent cette IP hardcodee dans leur config.",
+      "workaround": "Verifier avec 'wsl hostname -I' et mettre a jour app.module.ts + .env si necessaire",
+      "solution_proposee": "Utiliser localhost avec un port forwarding WSL2 permanent ou DNS fixe"
+    },
+    {
+      "id": "ISSUE-05",
+      "title": "Qualite video enregistrement mediocre en local WSL2",
+      "description": "Les enregistrements MP4 ont une qualite mediocre (decalage audio/video, lenteur) a cause de la virtualisation WSL2 + Docker + Chrome headless sur le meme PC.",
+      "status": "known_limitation",
+      "solution": "Sera resolu en deploiement sur Oracle Cloud (Linux natif, plus de ressources)"
+    },
+    {
+      "id": "ISSUE-06",
+      "title": "Diarisation speaker attribution imparfaite",
+      "description": "L'attribution speaker/texte n'est pas toujours 100% correcte, surtout pour les courts segments et les chevauchements de parole.",
+      "status": "known_limitation",
+      "solution_proposee": "Integrer whisperX pour alignement mot-par-mot, ou ameliorer avec GPU en production"
+    },
+    {
+      "id": "ISSUE-07",
+      "title": "BullMQ - lecture des jobs depuis Redis en mode raw",
+      "description": "Le worker Python lit directement depuis les cles Redis BullMQ (bull:queue:id) sans utiliser la librairie officielle BullMQ Python. Fragile si BullMQ change son format de stockage.",
+      "status": "technical_debt",
+      "solution_proposee": "Utiliser la librairie Python officielle bullmq ou passer a une approche FastAPI avec endpoint HTTP"
+    },
+    {
+      "id": "ISSUE-08",
+      "title": "Groq retourne parfois du JSON avec backticks",
+      "description": "Le LLM Groq retourne parfois le JSON entoure de backticks ```json ... ``` au lieu de JSON pur.",
+      "status": "resolu",
+      "solution": "Fonction clean_json_response() qui retire les backticks avant parsing"
+    }
+  ],
+
+  "next_steps": [
+    {
+      "priority": 1,
+      "task": "Creer script start.sh",
+      "description": "Script qui automatise: docker compose up + sleep 20 + reinstaller mc dans Jibri + configurer alias MinIO",
+      "effort": "30 minutes"
+    },
+    {
+      "priority": 2,
+      "task": "Module Auth NestJS - JWT",
+      "description": "Guards, strategie JWT, endpoints /auth/login /auth/register, protection des routes",
+      "effort": "2 jours"
+    },
+    {
+      "priority": 3,
+      "task": "Module Auth NestJS - Google OAuth",
+      "description": "Strategie Passport Google, callback, generation JWT apres OAuth",
+      "effort": "1 jour"
+    },
+    {
+      "priority": 4,
+      "task": "Module Users / Departments / Teams / Clients",
+      "description": "Entites User (Admin, HREmployee, TechnicalEmployee), Department (HR/Technical), Team, Client (5 clients). Relations et CRUD.",
+      "effort": "3 jours"
+    },
+    {
+      "priority": 5,
+      "task": "Module Meetings CRUD",
+      "description": "Entite Meeting, lien avec Department/User, statuts, lien avec Jitsi roomName",
+      "effort": "2 jours"
+    },
+    {
+      "priority": 6,
+      "task": "Scoring des resultats LLM",
+      "description": "Evaluer la qualite des transcriptions/resumes. Options: LLM auto-evalue, metriques ROUGE/WER, feedback utilisateur",
+      "effort": "2 jours"
+    },
+    {
+      "priority": 7,
+      "task": "Frontend Next.js - Setup + Auth",
+      "description": "Projet Next.js, Tailwind, page login JWT + Google OAuth, protection routes",
+      "effort": "2 jours"
+    },
+    {
+      "priority": 8,
+      "task": "Frontend Next.js - Dashboard + Reunions",
+      "description": "Dashboard, liste reunions, detail reunion avec transcription/resume/analyse, integration Jitsi iFrame",
+      "effort": "5 jours"
+    },
+    {
+      "priority": 9,
+      "task": "Frontend Next.js - Export PDF",
+      "description": "Generation PDF du compte rendu de reunion",
+      "effort": "1 jour"
+    },
+    {
+      "priority": 10,
+      "task": "Deploiement Oracle Cloud",
+      "description": "Setup serveur Ubuntu 22.04, domaine + SSL Let's Encrypt, Docker Compose production, variables d'env prod",
+      "effort": "3 jours"
+    }
+  ],
+
+  "commands_reference": {
+    "start_infrastructure": "cd ~/jitsi-pfe && docker compose -f docker-compose.yml -f jibri.yml up -d",
+    "stop_infrastructure": "cd ~/jitsi-pfe && docker compose -f docker-compose.yml -f jibri.yml down",
+    "reinstall_mc": "docker exec -u root jitsi-pfe-jibri-1 bash -c \"curl -o /usr/local/bin/mc https://dl.min.io/client/mc/release/linux-amd64/mc && chmod +x /usr/local/bin/mc\"",
+    "configure_minio_alias": "docker exec jitsi-pfe-jibri-1 mc alias set myminio http://minio:9000 minioadmin minioadmin123",
+    "start_nestjs": "cd C:\\Users\\binitns\\Documents\\pfe\\backend && npm run start:dev",
+    "start_transcription_worker": "cd C:\\Users\\binitns\\Documents\\pfe\\ai_workers && venv\\Scripts\\activate && py transcription_worker.py",
+    "start_llm_worker": "cd C:\\Users\\binitns\\Documents\\pfe\\ai_workers && venv\\Scripts\\activate && py llm_worker.py",
+    "check_redis_queue": "docker exec jitsi-pfe-redis-1 redis-cli llen bull:transcription:wait",
+    "list_minio_recordings": "docker exec jitsi-pfe-minio-1 mc ls myminio/recordings",
+    "check_wsl_ip": "wsl hostname -I",
+    "test_webhook": "Invoke-RestMethod -Method POST -Uri http://localhost:3000/webhook/minio -ContentType application/json -Body '{\"EventName\":\"s3:ObjectCreated:Put\",\"Records\":[{\"s3\":{\"object\":{\"key\":\"test.mp4\"}}}]}'"
+  },
+
+  "urls_acces": {
+    "jitsi_meet": "https://meet.local:8443",
+    "minio_console": "http://localhost:9001 (admin: minioadmin / minioadmin123)",
+    "nestjs_api": "http://localhost:3000",
+    "nestjs_recordings": "http://localhost:3000/recordings",
+    "pgadmin": "localhost (PostgreSQL 18 Windows natif)"
+  }
+}

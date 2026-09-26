@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+/* ── Design tokens ─────────────────────────────────────────────── */
+:root {
+  /* Default Dark Mode */
+  --bg-page:        #0b1120;
+  --bg-card:        #1e293b;
+  --bg-card-deep:   #0f172a;
+  --bg-input:       #0f172a;
+  --border-color:   #1e3a5f;
+  --border-subtle:  #334155;
+  --text-main:      #f1f5f9;
+  --text-muted:     #94a3b8;
+  --text-sub:       #64748b;
+  --accent:         #3b82f6;
+  --accent-glow:    rgba(59, 130, 246, 0.25);
+  
+  /* Glass variables for profile glassmorphism */
+  --glass-bg:       rgba(30, 41, 59, 0.85);
+  --border-glass:   #1e3a5f;
+}
+
+/* Light Theme Variables Override */
+html.light-mode {
+  --bg-page:        #f8fafc;
+  --bg-card:        #ffffff;
+  --bg-card-deep:   #f1f5f9;
+  --bg-input:       #ffffff;
+  --border-color:   #cbd5e1;
+  --border-subtle:  #e2e8f0;
+  --text-main:      #0f172a;
+  --text-muted:     #475569;
+  --text-sub:       #64748b;
+  --accent:         #3b82f6;
+  --accent-glow:    rgba(59, 130, 246, 0.15);
+  
+  /* Glass variables for light mode */
+  --glass-bg:       rgba(255, 255, 255, 0.72);
+  --border-glass:   rgba(0, 0, 0, 0.05);
+}
+
+/* ── Base body style ───────────────────────────────────── */
+html, body {
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ── Make ALL dashboard pages dynamically themed ──────────────────── */
+main {
+  background: var(--bg-page) !important;
+  color: var(--text-main);
+  min-height: 100vh;
+}
+
+/* ── Utility classes using design tokens ───────────────────────── */
+.page-bg     { background: var(--bg-page); }
+.card-bg     { background: var(--bg-card); }
+.card-deep   { background: var(--bg-card-deep); }
+.input-bg    { background: var(--bg-input); }
+.text-main   { color: var(--text-main); }
+.text-muted  { color: var(--text-muted); }
+.border-app  { border-color: var(--border-color); }
+
+/* ── Smooth transitions ────────────────────────────────────────── */
+*, *::before, *::after {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* ── Scrollbar style ────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-page);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-sub);
+}
+
+/* ── Form controls theme ────────────────────────────────────────── */
+select, input, textarea {
+  background: var(--bg-input);
+  color: var(--text-main);
+  border-color: var(--border-subtle);
+}
+
+select:focus, input:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* ── Tables theme ───────────────────────────────────────────────── */
+table {
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+th {
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-card-deep);
+}
+td {
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-main);
+}
+tr:hover td {
+  background: rgba(59, 130, 246, 0.05);
+}
+
+/* ── Tailwind gray-100/50 wrapper override ────────────────────────── */
+.bg-gray-100, .bg-gray-50, .bg-slate-50, .bg-slate-100 {
+  background-color: var(--bg-page) !important;
+}
+
+.bg-white {
+  background-color: var(--bg-card) !important;
+}
+
+.text-gray-900, .text-gray-800, .text-slate-900 {
+  color: var(--text-main) !important;
+}
+
+.text-gray-500, .text-gray-600, .text-slate-500, .text-slate-600 {
+  color: var(--text-muted) !important;
+}
+
+.border-gray-200, .border-gray-100, .border-slate-200 {
+  border-color: var(--border-color) !important;
+}
+
+/* ── Animations ────────────────────────────────────────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

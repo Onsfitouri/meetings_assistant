@@ -1,0 +1,35 @@
+# Dépendances
+node_modules
+
+# Build Output (Ne pas copier le build local, on veut le refaire dans Docker)
+dist
+build
+
+# Environnement et Secrets
+.env
+.env.*
+!.env.example
+
+# Tests et Coverage
+coverage
+.nyc_output
+
+# Fichiers système et IDE
+.DS_Store
+.idea
+.vscode
+*.swp
+*.swo
+
+# Git
+.git
+.gitignore
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Fichiers temporaires
+.tmp
+.temp
