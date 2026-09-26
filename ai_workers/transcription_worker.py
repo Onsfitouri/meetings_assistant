@@ -1,9 +1,12 @@
 import os
 import sys
 import json
+import re
 import time
 import tempfile
 import requests
+import shutil
+from pathlib import Path
 from mistralai.client import Mistral
 from redis import Redis
 from minio import Minio
@@ -11,6 +14,12 @@ from dotenv import load_dotenv
 
 sys.stdout.reconfigure(encoding='utf-8')
 load_dotenv()
+root_env = Path(__file__).resolve().parent.parent / '.env'
+if root_env.is_file():
+    from dotenv import dotenv_values
+    root_values = dotenv_values(root_env)
+    if root_values.get('MISTRAL_API_KEY'):
+        os.environ['MISTRAL_API_KEY'] = root_values['MISTRAL_API_KEY']
 
 # Compteur de jobs uniques pour Redis
 _job_counter = 0
@@ -20,6 +29,8 @@ _job_counter = 0
 redis_client = Redis(
     host=os.getenv('REDIS_HOST', 'localhost'),
     port=int(os.getenv('REDIS_PORT', '6379')),
+    socket_timeout=None,
+    socket_connect_timeout=5,
     decode_responses=True
 )
 
@@ -33,6 +44,8 @@ minio_client = Minio(
 NESTJS_API_URL = os.getenv('NESTJS_API_URL')
 MISTRAL_API_KEY = os.getenv('MISTRAL_API_KEY')
 TRANSCRIPTION_MODEL = os.getenv('MISTRAL_TRANSCRIPTION_MODEL', 'voxtral-mini-latest')
+CONSOLIDATE_SPEAKERS = os.getenv('MISTRAL_CONSOLIDATE_SPEAKERS', 'false').lower() == 'true'
+NAME_SPEAKERS = os.getenv('MISTRAL_SPEAKER_NAMING_ENABLED', 'true').lower() == 'true'
 
 if not MISTRAL_API_KEY:
     print("CRITICAL: MISTRAL_API_KEY is not set!")
@@ -69,7 +82,7 @@ def consolidate_speakers(segments):
 
     try:
         response = mistral_client.chat.complete(
-            model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
+            model=os.getenv('MISTRAL_LLM_MODEL', 'ministral-8b-latest'),
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"}
         )
@@ -81,11 +94,109 @@ def consolidate_speakers(segments):
         print(f"Note: Échec de la consolidation intelligente (pas grave) : {e}")
         return {}
 
+def identify_speaker_names(segments):
+    """Map speaker IDs only when that speaker explicitly introduces themself."""
+    speaker_samples = {}
+    for segment in segments:
+        speaker = segment.get('speaker')
+        text = segment.get('text', '').strip()
+        if speaker and text:
+            samples = speaker_samples.setdefault(speaker, [])
+            if len(samples) < 5:
+                samples.append(text)
+
+    if not speaker_samples:
+        return {}
+
+    sample_text = "\n".join(
+        f"[{speaker}]: {text}"
+        for speaker, texts in speaker_samples.items()
+        for text in texts
+    )
+    prompt = f"""
+    Identifie les locuteurs qui donnent explicitement leur propre nom dans leurs
+    propres paroles (exemples : « je m'appelle Nadia », « my name is Nadia »,
+    ou « اسمي نادية »). N'utilise pas un nom cité par un autre locuteur ou déduit
+    du contexte. Pour chaque nom, renvoie une citation exacte d'un segment de ce
+    même locuteur qui établit explicitement son identité.
+
+    Segments :
+    {sample_text}
+
+    Réponds uniquement avec un objet JSON au format
+    {{"speaker_1": {{"name": "Nadia Benali", "evidence": "Je m'appelle Nadia Benali"}}}}.
+    Réponds {{}} si aucun nom n'est établi avec certitude.
+    """
+
+    try:
+        response = mistral_client.chat.complete(
+            model=os.getenv('MISTRAL_LLM_MODEL', 'ministral-8b-latest'),
+            messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"}
+        )
+        proposed_names = json.loads(response.choices[0].message.content)
+        if not isinstance(proposed_names, dict):
+            return {}
+
+        self_introduction = re.compile(
+            r"\b(?:je\s+m['’]appelle|mon\s+nom\s+est|moi\s*,?\s*c['’]est|"
+            r"my\s+name\s+is|i\s+am|i['’]m)\b|(?:اسمي|أنا\s+اسمي)",
+            re.IGNORECASE,
+        )
+        names = {}
+        for speaker, candidate in proposed_names.items():
+            if speaker not in speaker_samples or not isinstance(candidate, dict):
+                continue
+            name = candidate.get('name')
+            evidence = candidate.get('evidence')
+            if not isinstance(name, str) or not isinstance(evidence, str):
+                continue
+            name = name.strip()
+            evidence = evidence.strip()
+            source_text = speaker_samples[speaker]
+            if not any(evidence.casefold() in text.casefold() for text in source_text):
+                continue
+            normalized_evidence = re.sub(r'[^\w\s]', ' ', evidence.casefold())
+            normalized_evidence = re.sub(r'\s+', ' ', normalized_evidence).strip()
+            normalized_name = re.sub(r'[^\w\s]', ' ', name.casefold()).strip()
+            if (
+                name
+                and len(name) <= 100
+                and name.casefold() != speaker.casefold()
+                and self_introduction.search(evidence)
+                and normalized_name
+                and f" {normalized_name} " in f" {normalized_evidence} "
+            ):
+                names[speaker] = name
+        return names
+    except Exception as e:
+        print(f"Note: Impossible d'identifier les noms des locuteurs : {e}")
+        return {}
+
 def convert_audio_for_mistral(input_path: str, output_path: str):
     """Compresse l'audio pour accélérer l'upload vers Mistral."""
     print(f"Compressing audio...")
+    ffmpeg_path = shutil.which("ffmpeg")
+    if not ffmpeg_path:
+        winget_ffmpeg = os.path.join(
+            os.getenv("LOCALAPPDATA", ""),
+            "Microsoft",
+            "WinGet",
+            "Packages",
+            "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe",
+            "ffmpeg-9.0.1-full_build",
+            "bin",
+            "ffmpeg.exe",
+        )
+        if os.path.isfile(winget_ffmpeg):
+            ffmpeg_path = winget_ffmpeg
+    if not ffmpeg_path:
+        raise FileNotFoundError(
+            "ffmpeg.exe introuvable. Ajoutez FFmpeg au PATH ou installez Gyan.FFmpeg."
+        )
+
     command = [
-        "ffmpeg", "-i", input_path,
+        ffmpeg_path, "-i", input_path,
         "-vn",
         "-ac", "1",
         "-ar", "16000",
@@ -174,6 +285,9 @@ def process_job(job_data):
                         "text": text
                     })
 
+        raw_speakers = list(dict.fromkeys(s['speaker'] for s in raw_segments))
+        print(f"Voxtral detected {len(raw_speakers)} speakers: {raw_speakers}")
+
         enriched_segments = []
         if raw_segments:
             current_seg = raw_segments[0].copy()
@@ -190,38 +304,27 @@ def process_job(job_data):
             
             enriched_segments.append(current_seg) # Dernier segment
 
-        # 4. FILTRAGE des locuteurs fantômes (moins de 2s de parole totale)
-        speaker_durations = {}
-        for s in enriched_segments:
-            d = s['end'] - s['start']
-            speaker_durations[s['speaker']] = speaker_durations.get(s['speaker'], 0) + d
-        
-        # On ne garde que les participants qui ont parlé au moins 2 secondes
-        valid_speakers = {sp for sp, dur in speaker_durations.items() if dur >= 2.0}
-        
-        final_segments = []
-        for s in enriched_segments:
-            if s['speaker'] not in valid_speakers:
-                # Si le locuteur est "invalide", on tente de le rattacher au précédent
-                if final_segments:
-                    final_segments[-1]['text'] += " " + s['text']
-                    final_segments[-1]['end'] = s['end']
-                else:
-                    # Si c'est le tout premier segment, on le garde mais il sera marqué
-                    s['speaker'] = "Inconnu"
-                    final_segments.append(s)
-            else:
-                final_segments.append(s)
+        # Preserve short speech turns; attendee lists are not reliable audio speaker labels.
+        final_segments = enriched_segments
+        print(f"Speakers after segment merging: {len(set(s['speaker'] for s in final_segments))}")
 
-        # 5. CONSOLIDATION INTELLIGENTE par LLM (ex: John = speaker_3 et speaker_4)
-        speaker_mapping = consolidate_speakers(final_segments)
-        if speaker_mapping:
-            for s in final_segments:
-                if s['speaker'] in speaker_mapping:
-                    s['speaker'] = speaker_mapping[s['speaker']]
+        # Text-only identity guesses can merge distinct voices, so keep them opt-in.
+        if CONSOLIDATE_SPEAKERS:
+            speaker_mapping = consolidate_speakers(final_segments)
+            if speaker_mapping:
+                for s in final_segments:
+                    if s['speaker'] in speaker_mapping:
+                        s['speaker'] = speaker_mapping[s['speaker']]
+
+        if NAME_SPEAKERS:
+            speaker_names = identify_speaker_names(final_segments)
+            if speaker_names:
+                for s in final_segments:
+                    s['speaker'] = speaker_names.get(s['speaker'], s['speaker'])
+                print(f"Speaker names identified from explicit introductions: {speaker_names}")
 
         # On recalcule les locuteurs uniques après consolidation
-        unique_speakers = list(set([s['speaker'] for s in final_segments]))
+        unique_speakers = list(dict.fromkeys(s['speaker'] for s in final_segments))
         
         final_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in final_segments])
         

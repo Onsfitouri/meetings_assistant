@@ -76,6 +76,7 @@ export default function ActivityLogsPage() {
   const [category, setCategory]   = useState<Category>('all');
   const [search, setSearch]       = useState('');
   const [loading, setLoading]     = useState(true);
+  const [statsError, setStatsError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -97,9 +98,13 @@ export default function ActivityLogsPage() {
 
   const fetchStats = useCallback(async () => {
     try {
-      const res = await api.get('/activity-logs/stats');
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const res = await api.get('/activity-logs/stats', { params: { timezone } });
       setStats(res.data);
-    } catch { /* silent */ }
+      setStatsError(false);
+    } catch {
+      setStatsError(true);
+    }
   }, []);
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
@@ -221,7 +226,7 @@ export default function ActivityLogsPage() {
                   <Icon size={20} color={color} />
                 </div>
               </div>
-              <p style={{ margin: 0, fontSize: 32, fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>{value.toLocaleString()}</p>
+              <p style={{ margin: 0, fontSize: 32, fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>{statsError ? '-' : value.toLocaleString()}</p>
               <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#64748b', fontWeight: 500 }}>{label}</p>
             </div>
           ))}

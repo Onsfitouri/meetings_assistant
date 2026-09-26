@@ -263,7 +263,8 @@ export default function AdminAnalyticsPage() {
       if (filters.from) params.append('from', filters.from);
       if (filters.to) params.append('to', filters.to);
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:3000/meetings/admin/export-csv?${params.toString()}`, {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      const res = await fetch(`${apiUrl}/meetings/admin/export-csv?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const blob = await res.blob();

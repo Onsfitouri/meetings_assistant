@@ -124,30 +124,47 @@ describe('AuthService', () => {
       mockUsersService.validatePassword.mockResolvedValue(true);
       mockBruteForceService.reset.mockResolvedValue(undefined);
 
-      const result = await service.login('ons@meetmind.io', 'correctPass', '127.0.0.1');
+      const result = await service.login(
+        'ons@meetmind.io',
+        'correctPass',
+        '127.0.0.1',
+      );
 
       expect(mockBruteForceService.check).toHaveBeenCalledWith('127.0.0.1');
-      expect(mockUsersService.findByEmail).toHaveBeenCalledWith('ons@meetmind.io');
-      expect(mockUsersService.validatePassword).toHaveBeenCalledWith(mockUser, 'correctPass');
+      expect(mockUsersService.findByEmail).toHaveBeenCalledWith(
+        'ons@meetmind.io',
+      );
+      expect(mockUsersService.validatePassword).toHaveBeenCalledWith(
+        mockUser,
+        'correctPass',
+      );
       expect(mockBruteForceService.reset).toHaveBeenCalledWith('127.0.0.1');
       expect(result.access_token).toBe('mock.jwt.token');
     });
 
     it('should throw UnauthorizedException when user is not found', async () => {
       mockUsersService.findByEmail.mockResolvedValue(null);
-      mockBruteForceService.recordFailure.mockResolvedValue({ blocked: false, attemptsLeft: 4 });
+      mockBruteForceService.recordFailure.mockResolvedValue({
+        blocked: false,
+        attemptsLeft: 4,
+      });
 
       await expect(
         service.login('unknown@email.com', 'pass', '127.0.0.1'),
       ).rejects.toThrow(UnauthorizedException);
 
-      expect(mockBruteForceService.recordFailure).toHaveBeenCalledWith('127.0.0.1');
+      expect(mockBruteForceService.recordFailure).toHaveBeenCalledWith(
+        '127.0.0.1',
+      );
     });
 
     it('should throw UnauthorizedException when password is wrong', async () => {
       mockUsersService.findByEmail.mockResolvedValue(mockUser);
       mockUsersService.validatePassword.mockResolvedValue(false);
-      mockBruteForceService.recordFailure.mockResolvedValue({ blocked: false, attemptsLeft: 3 });
+      mockBruteForceService.recordFailure.mockResolvedValue({
+        blocked: false,
+        attemptsLeft: 3,
+      });
 
       await expect(
         service.login('ons@meetmind.io', 'wrongPass', '127.0.0.1'),
@@ -171,7 +188,10 @@ describe('AuthService', () => {
     it('should NOT call reset when login fails', async () => {
       mockUsersService.findByEmail.mockResolvedValue(mockUser);
       mockUsersService.validatePassword.mockResolvedValue(false);
-      mockBruteForceService.recordFailure.mockResolvedValue({ blocked: false, attemptsLeft: 2 });
+      mockBruteForceService.recordFailure.mockResolvedValue({
+        blocked: false,
+        attemptsLeft: 2,
+      });
 
       await expect(
         service.login('ons@meetmind.io', 'bad', '127.0.0.1'),
@@ -189,9 +209,16 @@ describe('AuthService', () => {
       mockUsersService.validatePassword.mockResolvedValue(true);
       mockUsersService.update.mockResolvedValue(undefined);
 
-      const result = await service.changePassword('user-uuid-1', 'oldPass', 'newPass123!');
+      const result = await service.changePassword(
+        'user-uuid-1',
+        'oldPass',
+        'newPass123!',
+      );
 
-      expect(mockUsersService.validatePassword).toHaveBeenCalledWith(mockUser, 'oldPass');
+      expect(mockUsersService.validatePassword).toHaveBeenCalledWith(
+        mockUser,
+        'oldPass',
+      );
       // Le nouveau mot de passe doit être hashé (ne doit pas être en clair)
       const updateCall = mockUsersService.update.mock.calls[0];
       expect(updateCall[0]).toBe('user-uuid-1');

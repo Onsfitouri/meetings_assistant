@@ -1,59 +1,146 @@
+# ================================================================
+#  docker-compose.app.yml — MeetMind  (fichier unique)
+#
+#  DEUX MODES D'UTILISATION :
+#
+#  MODE A — Images Docker Hub (CI/CD pipeline, après git push) :
+#    docker compose -f docker-compose.app.yml pull
+#    docker compose -f docker-compose.app.yml up -d
+#
+#  MODE B — Build local (dev / démo sans pipeline) :
+#    docker compose -f docker-compose.app.yml up -d --build
+#
+#  NOTE : l'infra (Postgres, Redis, Minio, Jitsi) tourne déjà
+#  via ~/jitsi-pfe/docker-compose.yml dans Docker WSL.
+#  Ce fichier se connecte au réseau externe "jitsi-pfe_meet.jitsi".
+# ================================================================
+
 services:
-  # 1. Backend
+
+  # ── 1. Backend NestJS ─────────────────────────────────────────
   backend:
-    image: ${DOCKER_USERNAME}/pfe-backend:${IMAGE_TAG}
-    container_name: pfe-backend
+    image: ${DOCKER_USERNAME:-onsfitouri}/pfe-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: meetmind-backend
     restart: unless-stopped
-    ports:
-      - "3000:3000"
-    env_file: 
-       - .env
-    networks:
-      - meet.jitsi
-
-  # 2. Frontend
-  frontend:
-    image: ${DOCKER_USERNAME}/pfe-frontend:${IMAGE_TAG}
-    container_name: pfe-frontend
-    restart: unless-stopped
-    ports:
-      - "3001:3000"
+    expose:
+      - "3000"
+    env_file:
+      - .env
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:3000
-    depends_on:
-      - backend
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3001}
+      - JITSI_PUBLIC_URL=${JITSI_PUBLIC_URL:-https://meet.local:8443}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     networks:
-      - meet.jitsi
+      - meetmind
+      - jitsi_external
 
-  # 3. AI Worker
-  ai-worker:
-    image: ${DOCKER_USERNAME}/pfe-ai-worker:${IMAGE_TAG}
-    container_name: pfe-ai
+  # ── 2. Frontend Next.js ───────────────────────────────────────
+  frontend:
+    image: ${DOCKER_USERNAME:-onsfitouri}/pfe-frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: meetmind-frontend
     restart: unless-stopped
-    env_file: 
-      - .env  
-    volumes:
-      # IMPORTANT : Permet de réutiliser les modèles IA déjà téléchargés sur votre PC
-      - ~/.cache/huggingface:/root/.cache/huggingface
-      - ~/.cache/whisper:/root/.cache/whisper
+    expose:
+      - "3001"
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+      - NEXT_PUBLIC_FRONTEND_URL=${NEXT_PUBLIC_FRONTEND_URL:-http://localhost:3001}
+      - NEXT_PUBLIC_JITSI_DOMAIN=${NEXT_PUBLIC_JITSI_DOMAIN:-meet.local:8443}
+      - NEXT_PUBLIC_SLACK_CLIENT_ID=11386140707252.11420467072225
     depends_on:
       - backend
     networks:
-      - meet.jitsi
+      - meetmind
 
-  # 4. Vector Database (ChromaDB)
+  # ── 3. AI Worker ──────────────────────────────────────────────
+  ai-worker:
+    image: ${DOCKER_USERNAME:-onsfitouri}/pfe-ai-worker:${IMAGE_TAG:-latest}
+    build:
+      context: ./ai_workers
+      dockerfile: Dockerfile
+    container_name: meetmind-ai
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ${ZOOM_RECORDINGS_PATH:-./recordings}:/recordings
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    depends_on:
+      - backend
+    networks:
+      - meetmind
+      - jitsi_external
+
+  # ── 4. ChromaDB (Vector DB pour le RAG) ──────────────────────
   chromadb:
     image: chromadb/chroma:latest
-    container_name: pfe-chroma
+    container_name: meetmind-chroma
     restart: unless-stopped
-    ports:
-      - "8001:8000"
+    expose:
+      - "8000"
     volumes:
       - ./chroma_data:/chroma/chroma
     networks:
-      - meet.jitsi
+      - meetmind
+
+  # ── 5. NGINX Reverse Proxy ────────────────────────────────────
+  #  Point d'entrée unique : Cloudflare Tunnel → NGINX → backend/frontend
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: meetmind-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"       # Cloudflare Tunnel pointe ici (HTTP)
+      - "443:443"     # Accès HTTPS local avec cert auto-signé
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d/app.conf:/etc/nginx/conf.d/app.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./nginx/certbot-www:/var/www/certbot:ro
+      - nginx_logs:/var/log/nginx
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - meetmind
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── 6. Uptime Kuma — Monitoring Dashboard ────────────────────
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: meetmind-uptime-kuma
+    restart: unless-stopped
+    ports:
+      - "3005:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+    networks:
+      - meetmind
 
 networks:
-  meet.jitsi:
+  meetmind:
+    driver: bridge
+
+  # Réseau externe Jitsi (tourne dans ~/jitsi-pfe via son propre docker-compose)
+  # Permet au backend et à l'AI Worker d'accéder à Postgres, Redis, Minio de Jitsi
+  jitsi_external:
     external: true
     name: jitsi-pfe_meet.jitsi
+
+volumes:
+  nginx_logs:
+  uptime_kuma_data:

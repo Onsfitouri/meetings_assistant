@@ -1,5 +1,6 @@
 # --- Core AI & Audio ---
 # Removed: torch, faster-whisper, pyannote.audio, soundfile
+yt-dlp
 mistralai
 
 # --- LLM & Processing ---

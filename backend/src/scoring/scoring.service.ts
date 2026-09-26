@@ -1,4 +1,9 @@
-import { Injectable, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { AiScore, ScoreType } from './ai-score.entity';
@@ -26,17 +31,19 @@ export class ScoringService {
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   private avg(arr: number[]): number | null {
-    const valid = arr.filter(v => v !== null && v !== undefined && !isNaN(v));
+    const valid = arr.filter((v) => v !== null && v !== undefined && !isNaN(v));
     return valid.length
       ? parseFloat((valid.reduce((a, b) => a + b, 0) / valid.length).toFixed(4))
       : null;
   }
 
   private avgField(items: AiScore[], field: keyof AiScore): number | null {
-    return this.avg(items.map(i => i[field] as number));
+    return this.avg(items.map((i) => i[field] as number));
   }
 
-  private qualityBadge(score: number | null): 'excellent' | 'bon' | 'moyen' | 'na' {
+  private qualityBadge(
+    score: number | null,
+  ): 'excellent' | 'bon' | 'moyen' | 'na' {
     if (score == null) return 'na';
     if (score >= 0.8) return 'excellent';
     if (score >= 0.6) return 'bon';
@@ -71,7 +78,7 @@ export class ScoringService {
       select: ['id'],
     });
 
-    return recordings.map(r => r.id);
+    return recordings.map((r) => r.id);
   }
 
   // ── Sauvegarde ────────────────────────────────────────────────────────────
@@ -184,9 +191,7 @@ export class ScoringService {
       allScores = [];
     } else {
       allScores = await this.scoreRepository.find({
-        where: [
-          { recordingId: In(accessibleIds) },
-        ],
+        where: [{ recordingId: In(accessibleIds) }, { type: ScoreType.RAG }],
         order: { createdAt: 'DESC' },
         take: 200,
       });
@@ -196,16 +201,23 @@ export class ScoringService {
   }
 
   private buildDashboard(allScores: AiScore[]) {
-    const transcriptionScores = allScores.filter(s => s.type === ScoreType.TRANSCRIPTION);
-    const summaryScores = allScores.filter(s => s.type === ScoreType.SUMMARY);
-    const ragScores = allScores.filter(s => s.type === ScoreType.RAG);
+    const transcriptionScores = allScores.filter(
+      (s) => s.type === ScoreType.TRANSCRIPTION,
+    );
+    const summaryScores = allScores.filter((s) => s.type === ScoreType.SUMMARY);
+    const ragScores = allScores.filter((s) => s.type === ScoreType.RAG);
 
-    const timeline = allScores.slice(0, 30).reverse().map(s => ({
-      date: s.createdAt,
-      type: s.type,
-      overallQuality:
-        s.transcriptionOverallQuality || s.summaryFaithfulness || s.ragAnswerFaithfulness,
-    }));
+    const timeline = allScores
+      .slice(0, 30)
+      .reverse()
+      .map((s) => ({
+        date: s.createdAt,
+        type: s.type,
+        overallQuality:
+          s.transcriptionOverallQuality ||
+          s.summaryFaithfulness ||
+          s.ragAnswerFaithfulness,
+      }));
 
     return {
       totals: {
@@ -215,10 +227,19 @@ export class ScoringService {
       },
       transcription: {
         avgTtr: this.avgField(transcriptionScores, 'ttr'),
-        avgOverallQuality: this.avgField(transcriptionScores, 'transcriptionOverallQuality'),
+        avgOverallQuality: this.avgField(
+          transcriptionScores,
+          'transcriptionOverallQuality',
+        ),
         avgFluency: this.avgField(transcriptionScores, 'transcriptionFluency'),
-        avgCompleteness: this.avgField(transcriptionScores, 'transcriptionCompleteness'),
-        avgCoherence: this.avgField(transcriptionScores, 'transcriptionCoherence'),
+        avgCompleteness: this.avgField(
+          transcriptionScores,
+          'transcriptionCompleteness',
+        ),
+        avgCoherence: this.avgField(
+          transcriptionScores,
+          'transcriptionCoherence',
+        ),
         avgSpeakersCount: this.avgField(transcriptionScores, 'speakersCount'),
         avgGini: this.avgField(transcriptionScores, 'speakerBalanceGini'),
       },
@@ -226,16 +247,25 @@ export class ScoringService {
         avgRouge1: this.avgField(summaryScores, 'rouge1F'),
         avgRouge2: this.avgField(summaryScores, 'rouge2F'),
         avgRougeL: this.avgField(summaryScores, 'rougeLF'),
-        avgSemanticSimilarity: this.avgField(summaryScores, 'semanticSimilarity'),
+        avgSemanticSimilarity: this.avgField(
+          summaryScores,
+          'semanticSimilarity',
+        ),
         avgFaithfulness: this.avgField(summaryScores, 'summaryFaithfulness'),
         avgCoherence: this.avgField(summaryScores, 'summaryCoherence'),
         avgCoverage: this.avgField(summaryScores, 'summaryCoverage'),
         avgConciseness: this.avgField(summaryScores, 'summaryConciseness'),
-        avgKeyPointsRelevance: this.avgField(summaryScores, 'keyPointsRelevance'),
+        avgKeyPointsRelevance: this.avgField(
+          summaryScores,
+          'keyPointsRelevance',
+        ),
       },
       rag: {
         avgContextRelevance: this.avgField(ragScores, 'ragContextRelevance'),
-        avgAnswerFaithfulness: this.avgField(ragScores, 'ragAnswerFaithfulness'),
+        avgAnswerFaithfulness: this.avgField(
+          ragScores,
+          'ragAnswerFaithfulness',
+        ),
         avgAnswerRelevance: this.avgField(ragScores, 'ragAnswerRelevance'),
         avgHallucinationRisk: this.avgField(ragScores, 'ragHallucinationRisk'),
         avgLatencyMs: this.avgField(ragScores, 'ragLatencyMs'),
@@ -282,21 +312,25 @@ export class ScoringService {
           order: { createdAt: 'DESC' },
         });
 
-        const transScore = scores.find(s => s.type === ScoreType.TRANSCRIPTION);
-        const sumScore = scores.find(s => s.type === ScoreType.SUMMARY);
-        const ragScore = scores.find(s => s.type === ScoreType.RAG);
+        const transScore = scores.find(
+          (s) => s.type === ScoreType.TRANSCRIPTION,
+        );
+        const sumScore = scores.find((s) => s.type === ScoreType.SUMMARY);
+        const ragScore = scores.find((s) => s.type === ScoreType.RAG);
 
         // Score synthétique pour le badge
         const keyScores = [
           transScore?.transcriptionOverallQuality,
           sumScore?.summaryFaithfulness,
           ragScore?.ragAnswerFaithfulness,
-        ].filter(v => v != null) as number[];
+        ].filter((v) => v != null);
 
         const overallScore =
           keyScores.length > 0
             ? parseFloat(
-                (keyScores.reduce((a, b) => a + b, 0) / keyScores.length).toFixed(3),
+                (
+                  keyScores.reduce((a, b) => a + b, 0) / keyScores.length
+                ).toFixed(3),
               )
             : null;
 
@@ -347,7 +381,10 @@ export class ScoringService {
       select: ['id', 'title'],
     });
 
-    const teamMap = new Map<string, { id: string; name: string; meetingCount: number }>();
+    const teamMap = new Map<
+      string,
+      { id: string; name: string; meetingCount: number }
+    >();
     for (const m of meetings) {
       if (!m.team) continue;
       const existing = teamMap.get(m.team.id);
@@ -362,7 +399,9 @@ export class ScoringService {
       }
     }
 
-    return Array.from(teamMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(teamMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
   }
 
   // ── Trigger manuel ────────────────────────────────────────────────────────
@@ -371,7 +410,9 @@ export class ScoringService {
     recordingId: string,
     type: 'transcription' | 'summary',
   ): Promise<{ queued: boolean }> {
-    this.logger.log(`Manual scoring trigger: ${type} for recording ${recordingId}`);
+    this.logger.log(
+      `Manual scoring trigger: ${type} for recording ${recordingId}`,
+    );
     return { queued: true };
   }
 }

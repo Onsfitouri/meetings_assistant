@@ -37,10 +37,18 @@ export class ActivityLog {
   @Column({ type: 'text', nullable: true })
   details: string;
 
-  @Column({ type: 'enum', enum: ActivityCategory, default: ActivityCategory.LOGIN })
+  @Column({
+    type: 'enum',
+    enum: ActivityCategory,
+    default: ActivityCategory.LOGIN,
+  })
   category: ActivityCategory;
 
-  @Column({ type: 'enum', enum: ActivityStatus, default: ActivityStatus.SUCCESS })
+  @Column({
+    type: 'enum',
+    enum: ActivityStatus,
+    default: ActivityStatus.SUCCESS,
+  })
   status: ActivityStatus;
 
   @Column({ nullable: true })

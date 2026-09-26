@@ -13,6 +13,7 @@ import MeetingStats from '@/components/MeetingStats';
 import MeetingAssistant from '@/components/MeetingAssistant';
 import LiveSubtitles from '@/components/LiveSubtitles';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 const JitsiMeeting = dynamic(() => import('@jitsi/react-sdk').then(mod => mod.JitsiMeeting), {
   ssr: false,
@@ -145,6 +146,31 @@ export default function MeetingPage() {
   const [newTagName, setNewTagName] = useState('');
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [exportingType, setExportingType] = useState<string | null>(null);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const canDelete = Boolean(
+    user?.role === 'admin' ||
+    (user?.id && meeting?.organizer?.id === user.id) ||
+    (user?.role === 'team_lead' && user?.team?.id && meeting?.team?.id === user.team.id)
+  );
+
+  const handleDeleteMeeting = async () => {
+    if (!meeting) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/meetings/${meeting.id}`);
+      setIsDeleteDialogOpen(false);
+      toast.success('Réunion supprimée', 'La réunion et toutes ses données associées ont été supprimées.');
+      setTimeout(() => {
+        router.push('/dashboard');
+      }, 1000);
+    } catch (err: any) {
+      console.error('Erreur suppression réunion:', err);
+      toast.error('Erreur', err.response?.data?.message || 'Impossible de supprimer la réunion.');
+      setIsDeleting(false);
+    }
+  };
 
   useEffect(() => {
     api.get('/tags').then(res => setAllTags(res.data)).catch(console.error);
@@ -805,6 +831,18 @@ export default function MeetingPage() {
                   )}
                 </>
               )}
+
+              {canDelete && (
+                <button
+                  onClick={() => setIsDeleteDialogOpen(true)}
+                  className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/30 transition shadow-sm"
+                  title="Supprimer définitivement la réunion"
+                  disabled={isDeleting}
+                >
+                  <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
+                  <span className="hidden sm:inline">Supprimer</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -818,8 +856,8 @@ export default function MeetingPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b pb-6 gap-4">
               <div>
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${meeting.platform === 'jitsi' ? 'bg-purple-100 text-purple-800'
-                    : meeting.platform === 'zoom' ? 'bg-blue-100 text-blue-800'
-                      : 'bg-indigo-100 text-indigo-800'
+                  : meeting.platform === 'zoom' ? 'bg-blue-100 text-blue-800'
+                    : 'bg-indigo-100 text-indigo-800'
                   }`}>
                   <Video className="w-3.5 h-3.5" />
                   {meeting.platform === 'jitsi' ? 'Visioconférence Jitsi (Interne)'
@@ -933,7 +971,7 @@ export default function MeetingPage() {
         {((meeting.status === 'in_progress' || isJitsiActive) && meeting.platform === 'jitsi') && !meeting.recording && (
           <div className="mb-8 bg-gray-900 rounded-xl overflow-hidden shadow-lg h-[70vh] relative w-full">
             <JitsiMeeting
-              domain="meet.local:8443"
+              domain={process.env.NEXT_PUBLIC_JITSI_DOMAIN || "meet.local:8443"}
               roomName={meeting.jitsiRoomName}
               configOverwrite={{ startWithAudioMuted: false, startWithVideoMuted: false, prejoinPageEnabled: false }}
               interfaceConfigOverwrite={{ SHOW_JITSI_WATERMARK: false }}
@@ -981,13 +1019,15 @@ export default function MeetingPage() {
                 }
               }}
             />
+          </div>
+        )}
 
-            {/* ── Overlay Sous-Titres Live en Temps Réel (Web Speech API) ── */}
-            <div className="absolute bottom-24 left-0 right-0 z-20 flex justify-center px-4 pointer-events-none">
-              <div className="pointer-events-auto max-w-3xl w-full flex justify-center">
-                <LiveSubtitles speakerName={user?.name || 'Vous'} />
-              </div>
-            </div>
+        {/* ── Barre de contrôle Sous-Titres Live (sous la vidéo Jitsi, hors iframe) ── */}
+        {/* L'affichage des sous-titres est géré via un portail React sur document.body  */}
+        {/* → sans conflit avec les boutons Jitsi                                         */}
+        {((meeting.status === 'in_progress' || isJitsiActive) && meeting.platform === 'jitsi') && !meeting.recording && (
+          <div className="mb-8 mt-3 flex justify-center px-4">
+            <LiveSubtitles speakerName={user?.name || 'Vous'} />
           </div>
         )}
 
@@ -1716,7 +1756,7 @@ export default function MeetingPage() {
                                           </div>
                                         </div>
                                         <a
-                                          href={`http://localhost:3000/files/notes/${file.filename}`}
+                                          href={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/files/notes/${file.filename}`}
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-blue-600 transition"
@@ -1750,6 +1790,17 @@ export default function MeetingPage() {
           </div>
         )}
       </main>
+
+      <ConfirmDialog
+        open={isDeleteDialogOpen}
+        title="Supprimer cette réunion ?"
+        message={`Êtes-vous certain de vouloir supprimer la réunion "${meeting?.title}" ? Cette action supprimera définitivement l'enregistrement audio, la transcription, le résumé IA, les évaluations et toutes les notes associées. Cette opération est irréversible.`}
+        confirmLabel={isDeleting ? 'Suppression...' : 'Supprimer définitivement'}
+        cancelLabel="Annuler"
+        danger={true}
+        onConfirm={handleDeleteMeeting}
+        onCancel={() => !isDeleting && setIsDeleteDialogOpen(false)}
+      />
     </div>
   );
 }

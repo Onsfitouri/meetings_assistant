@@ -1,4 +1,13 @@
-import { Controller, Get, Param, Res, Req, UseGuards, Post, Body } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Res,
+  Req,
+  UseGuards,
+  Post,
+  Body,
+} from '@nestjs/common';
 import { ExportService } from './export.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Response } from 'express';
@@ -9,7 +18,11 @@ export class ExportController {
   constructor(private readonly exportService: ExportService) {}
 
   @Get('pdf/:meetingId')
-  async exportPDF(@Param('meetingId') meetingId: string, @Req() req: any, @Res() res: Response) {
+  async exportPDF(
+    @Param('meetingId') meetingId: string,
+    @Req() req: any,
+    @Res() res: Response,
+  ) {
     try {
       const buffer = await this.exportService.generatePDF(meetingId, req.user);
       res.set({
@@ -24,11 +37,16 @@ export class ExportController {
   }
 
   @Get('word/:meetingId')
-  async exportWord(@Param('meetingId') meetingId: string, @Req() req: any, @Res() res: Response) {
+  async exportWord(
+    @Param('meetingId') meetingId: string,
+    @Req() req: any,
+    @Res() res: Response,
+  ) {
     try {
       const buffer = await this.exportService.generateWord(meetingId, req.user);
       res.set({
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'Content-Disposition': `attachment; filename=meeting-${meetingId}.docx`,
         'Content-Length': buffer.length,
       });
@@ -42,7 +60,7 @@ export class ExportController {
   async sendToSlack(
     @Param('meetingId') meetingId: string,
     @Body('channelId') channelId: string,
-    @Req() req: any
+    @Req() req: any,
   ) {
     try {
       if (!channelId) {

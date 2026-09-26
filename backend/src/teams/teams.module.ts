@@ -13,4 +13,4 @@ import { Client } from '../clients/client.entity';
   providers: [TeamsService],
   exports: [TeamsService],
 })
-export class TeamsModule {}
+export class TeamsModule {}

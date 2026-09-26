@@ -22,7 +22,7 @@ function CallbackContent() {
         const payload = JSON.parse(atob(base64.replace(/-/g, '+').replace(/_/g, '/')));
         if (payload?.exp) {
           const expires = new Date(payload.exp * 1000).toUTCString();
-          document.cookie = `auth_token=${token}; expires=${expires}; path=/; SameSite=Strict`;
+          document.cookie = `auth_token=${token}; expires=${expires}; path=/; SameSite=Lax`;
         }
       } catch {
         // Si le décodage échoue, on continue quand même

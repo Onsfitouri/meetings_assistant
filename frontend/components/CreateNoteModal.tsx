@@ -35,9 +35,10 @@ export default function CreateNoteModal({ isOpen, onClose, onSuccess }: Props) {
       const fetchMeetings = async () => {
         setIsLoadingMeetings(true);
         try {
-          const res = await api.get('/meetings');
-          // Trier les réunions par date (les plus récentes en premier)
-          const sorted = res.data.sort((a: Meeting, b: Meeting) => 
+          const res = await api.get('/meetings?limit=1000');
+          // GET /meetings retourne { data: [], total } depuis la pagination AXE 3
+          const list = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+          const sorted = list.sort((a: Meeting, b: Meeting) =>
             new Date(b.startTime || b.createdAt).getTime() - new Date(a.startTime || a.createdAt).getTime()
           );
           setMeetings(sorted);

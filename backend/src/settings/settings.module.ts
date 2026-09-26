@@ -16,4 +16,4 @@ import { User } from '../users/user.entity';
   providers: [SettingsService],
   exports: [SettingsService],
 })
-export class SettingsModule {}
+export class SettingsModule {}

@@ -61,7 +61,11 @@ export default function AdminUsersPage() {
   }), [users, search, filterRole, filterTeam, filterStatus]);
 
   const fetchUsers = async () => {
-    try { const r = await api.get('/users'); setUsers(r.data); } catch(e){console.error(e);}
+    try {
+      const r = await api.get('/users?limit=1000');
+      // GET /users retourne { data: [], total, page } depuis la pagination AXE 3
+      setUsers(Array.isArray(r.data) ? r.data : (r.data?.data ?? []));
+    } catch(e){ console.error(e); }
     finally { setLoading(false); }
   };
   const fetchOptions = async () => {

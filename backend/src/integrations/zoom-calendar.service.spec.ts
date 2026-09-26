@@ -47,7 +47,9 @@ describe('ZoomCalendarService', () => {
     }).compile();
 
     service = module.get<ZoomCalendarService>(ZoomCalendarService);
-    meetingRepository = module.get<Repository<Meeting>>(getRepositoryToken(Meeting));
+    meetingRepository = module.get<Repository<Meeting>>(
+      getRepositoryToken(Meeting),
+    );
     userRepository = module.get<Repository<User>>(getRepositoryToken(User));
     zoomService = module.get<ZoomService>(ZoomService);
   });
@@ -62,7 +64,11 @@ describe('ZoomCalendarService', () => {
 
   describe('syncMeetings', () => {
     it('should successfully sync and create new meetings', async () => {
-      const mockUser = { id: 'user-1', email: 'user@test.com', team: { id: 'team-1' } } as User;
+      const mockUser = {
+        id: 'user-1',
+        email: 'user@test.com',
+        team: { id: 'team-1' },
+      } as User;
       const mockZoomMeetings = [
         {
           id: 123456789,
@@ -74,7 +80,9 @@ describe('ZoomCalendarService', () => {
         },
       ];
 
-      mockZoomService.fetchScheduledMeetings.mockResolvedValue(mockZoomMeetings);
+      mockZoomService.fetchScheduledMeetings.mockResolvedValue(
+        mockZoomMeetings,
+      );
       mockZoomService.fetchMeetingRegistrants.mockResolvedValue([
         { email: 'participant@test.com' },
       ]);
@@ -83,7 +91,9 @@ describe('ZoomCalendarService', () => {
       ]);
       mockMeetingRepository.findOne.mockResolvedValue(null);
       mockMeetingRepository.create.mockImplementation((dto) => dto);
-      mockMeetingRepository.save.mockImplementation((entity) => Promise.resolve(entity));
+      mockMeetingRepository.save.mockImplementation((entity) =>
+        Promise.resolve(entity),
+      );
 
       const result = await service.syncMeetings(mockUser);
 
@@ -94,14 +104,20 @@ describe('ZoomCalendarService', () => {
       });
 
       expect(mockZoomService.fetchScheduledMeetings).toHaveBeenCalled();
-      expect(mockZoomService.fetchMeetingRegistrants).toHaveBeenCalledWith('123456789');
+      expect(mockZoomService.fetchMeetingRegistrants).toHaveBeenCalledWith(
+        '123456789',
+      );
       expect(mockUserRepository.find).toHaveBeenCalled();
       expect(mockMeetingRepository.create).toHaveBeenCalled();
       expect(mockMeetingRepository.save).toHaveBeenCalled();
     });
 
     it('should successfully sync and update existing meetings', async () => {
-      const mockUser = { id: 'user-1', email: 'user@test.com', team: { id: 'team-1' } } as User;
+      const mockUser = {
+        id: 'user-1',
+        email: 'user@test.com',
+        team: { id: 'team-1' },
+      } as User;
       const mockZoomMeetings = [
         {
           id: 123456789,
@@ -120,10 +136,14 @@ describe('ZoomCalendarService', () => {
         participants: [],
       };
 
-      mockZoomService.fetchScheduledMeetings.mockResolvedValue(mockZoomMeetings);
+      mockZoomService.fetchScheduledMeetings.mockResolvedValue(
+        mockZoomMeetings,
+      );
       mockZoomService.fetchMeetingRegistrants.mockResolvedValue([]);
       mockMeetingRepository.findOne.mockResolvedValue(existingMeeting);
-      mockMeetingRepository.save.mockImplementation((entity) => Promise.resolve(entity));
+      mockMeetingRepository.save.mockImplementation((entity) =>
+        Promise.resolve(entity),
+      );
 
       const result = await service.syncMeetings(mockUser);
 

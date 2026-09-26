@@ -17,13 +17,22 @@ export class AssistantController {
 
   @UseGuards(JwtAuthGuard)
   @Post('ask')
-  async ask(@Req() req, @Body() body: { question: string; recordingId?: string }) {
+  async ask(
+    @Req() req,
+    @Body() body: { question: string; recordingId?: string },
+  ) {
     return this.assistantService.ask(req.user, body.question, body.recordingId);
   }
 
   @Post('callback')
-  async callback(@Body() body: { chatId: string; answer: string; sources: any }) {
-    return this.assistantService.handleCallback(body.chatId, body.answer, body.sources);
+  async callback(
+    @Body() body: { chatId: string; answer: string; sources: any },
+  ) {
+    return this.assistantService.handleCallback(
+      body.chatId,
+      body.answer,
+      body.sources,
+    );
   }
 
   @UseGuards(JwtAuthGuard)

@@ -21,9 +21,10 @@ export interface MinioEvent {
 export class WebhookService {
   private readonly logger = new Logger(WebhookService.name);
 
-  constructor(private readonly recordingsService: RecordingsService,
+  constructor(
+    private readonly recordingsService: RecordingsService,
     private readonly meetingsService: MeetingsService,
-  ) { }
+  ) {}
 
   async handleMinioEvent(event: MinioEvent): Promise<any> {
     const { EventName, Records } = event;
@@ -42,8 +43,11 @@ export class WebhookService {
       return { received: true, message: 'Not a supported file, ignored' };
     }
 
-    if (EventName === 's3:ObjectCreated:Put' ||
-      EventName === 's3:ObjectCreated:CompleteMultipartUpload' || EventName === 's3:ObjectCreated:Copy') {
+    if (
+      EventName === 's3:ObjectCreated:Put' ||
+      EventName === 's3:ObjectCreated:CompleteMultipartUpload' ||
+      EventName === 's3:ObjectCreated:Copy'
+    ) {
       // 1. Extraction du sessionId (nom du fichier sans extension)
       const sessionId = key.replace(/\.(mp4|mp3|wav|m4a)$/i, '');
       const minioUrl = `http://localhost:9000/recordings/${key}`;
@@ -55,13 +59,18 @@ export class WebhookService {
       try {
         // Nous devrons créer une méthode findOneByJitsiRoomName dans MeetingsService
         meeting = await this.meetingsService.findBySessionId(sessionId);
-        
+
         if (meeting) {
           this.logger.log(`Found associated meeting: ${meeting.id}`);
           // Mise à jour du statut de la réunion
-          await this.meetingsService.updateStatus(meeting.id, MeetingStatus.IN_PROGRESS);
+          await this.meetingsService.updateStatus(
+            meeting.id,
+            MeetingStatus.IN_PROGRESS,
+          );
         } else {
-          this.logger.warn(`No meeting found for sessionId: ${sessionId}. Creating orphan recording.`);
+          this.logger.warn(
+            `No meeting found for sessionId: ${sessionId}. Creating orphan recording.`,
+          );
         }
       } catch (e) {
         this.logger.error(`Error finding meeting: ${e.message}`);
@@ -76,7 +85,12 @@ export class WebhookService {
       );
 
       this.logger.log(`Recording saved in DB: ${recording.id}`);
-      return { received: true, recordingId: recording.id, key, meetingId: meeting?.id};
+      return {
+        received: true,
+        recordingId: recording.id,
+        key,
+        meetingId: meeting?.id,
+      };
     }
 
     return { received: true, message: 'Event ignored' };

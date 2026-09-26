@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Query,
-  UseGuards,
-  Res,
-} from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -35,8 +29,8 @@ export class ActivityLogsController {
   }
 
   @Get('stats')
-  getStats() {
-    return this.activityLogsService.getStats();
+  getStats(@Query('timezone') timezone?: string) {
+    return this.activityLogsService.getStatsForTimezone(timezone);
   }
 
   @Get('export')

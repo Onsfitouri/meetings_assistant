@@ -1,4 +1,15 @@
-import { Controller, Get, Param, UseGuards, Post, Body, Patch, Delete, Req, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  UseGuards,
+  Post,
+  Body,
+  Patch,
+  Delete,
+  Req,
+  Query,
+} from '@nestjs/common';
 import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -49,29 +60,36 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Post()
   @Roles(UserRole.HR, UserRole.ADMIN)
-  create(@Body() body: {
-    name: string;
-    email: string;
-    password: string;
-    role: UserRole;
-    departmentId?: string;
-    teamId?: string;
-  }) {
+  create(
+    @Body()
+    body: {
+      name: string;
+      email: string;
+      password: string;
+      role: UserRole;
+      departmentId?: string;
+      teamId?: string;
+    },
+  ) {
     return this.usersService.create(body);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Patch(':id')
   @Roles(UserRole.HR, UserRole.ADMIN)
-  update(@Param('id') id: string, @Body() body: {
-    name?: string;
-    email?: string;
-    role?: UserRole;
-    departmentId?: string;
-    teamId?: string;
-    jobTitle?: string;
-    password?: string; // Optionnel : si l'admin veut reset le mdp
-  }) {
+  update(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      name?: string;
+      email?: string;
+      role?: UserRole;
+      departmentId?: string;
+      teamId?: string;
+      jobTitle?: string;
+      password?: string; // Optionnel : si l'admin veut reset le mdp
+    },
+  ) {
     return this.usersService.update(id, body);
   }
 
@@ -101,8 +119,10 @@ export class UsersController {
   }
 
   @Post('setup/:token')
-  setupAccount(@Param('token') token: string, @Body() body: { password: string }) {
+  setupAccount(
+    @Param('token') token: string,
+    @Body() body: { password: string },
+  ) {
     return this.usersService.setupAccount(token, body.password);
   }
 }
-

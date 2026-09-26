@@ -25,7 +25,9 @@ export class IntegrationsService {
     });
 
     const encryptedAccessToken = encryptToken(accessToken);
-    const encryptedRefreshToken = refreshToken ? encryptToken(refreshToken) : undefined;
+    const encryptedRefreshToken = refreshToken
+      ? encryptToken(refreshToken)
+      : undefined;
 
     if (integration) {
       integration.accessToken = encryptedAccessToken;
@@ -44,7 +46,10 @@ export class IntegrationsService {
     return this.integrationRepository.save(integration);
   }
 
-  async getIntegration(userId: string, provider: IntegrationProvider): Promise<Integration | null> {
+  async getIntegration(
+    userId: string,
+    provider: IntegrationProvider,
+  ): Promise<Integration | null> {
     const integration = await this.integrationRepository.findOne({
       where: { userId, provider },
     });
@@ -59,7 +64,10 @@ export class IntegrationsService {
     return integration;
   }
 
-  async removeIntegration(userId: string, provider: IntegrationProvider): Promise<void> {
+  async removeIntegration(
+    userId: string,
+    provider: IntegrationProvider,
+  ): Promise<void> {
     await this.integrationRepository.delete({ userId, provider });
   }
 
@@ -68,6 +76,6 @@ export class IntegrationsService {
       where: { userId },
       select: ['provider'],
     });
-    return integrations.map(i => i.provider);
+    return integrations.map((i) => i.provider);
   }
 }

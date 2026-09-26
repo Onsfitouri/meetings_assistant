@@ -1,4 +1,15 @@
-import { Controller, Post, Headers, UnauthorizedException, BadRequestException, UseInterceptors, UploadedFile, Body, UseGuards, Req } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Headers,
+  UnauthorizedException,
+  BadRequestException,
+  UseInterceptors,
+  UploadedFile,
+  Body,
+  UseGuards,
+  Req,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -6,7 +17,11 @@ import { Repository, In } from 'typeorm';
 import { MeetingsService } from '../meetings/meetings.service';
 import { RecordingsService } from '../recordings/recordings.service';
 import { UsersService } from '../users/users.service';
-import { Meeting, MeetingStatus, PlatformType } from '../meetings/meeting.entity';
+import {
+  Meeting,
+  MeetingStatus,
+  PlatformType,
+} from '../meetings/meeting.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ZoomService } from './zoom.service';
 import { ZoomCalendarService } from './zoom-calendar.service';
@@ -44,7 +59,7 @@ export class ZoomController {
   }
 
   // ---- Solution A: Création de Réunion Zoom API ----
-  
+
   @UseGuards(JwtAuthGuard)
   @Post('create')
   async createZoomMeeting(@Req() req: any, @Body() body: any) {
@@ -57,9 +72,9 @@ export class ZoomController {
     try {
       // 1. Appel API Zoom S2S pour créer le lien
       const zoomMeeting = await this.zoomService.createMeeting(
-        title, 
-        startTime ? new Date(startTime) : undefined, 
-        duration || 60
+        title,
+        startTime ? new Date(startTime) : undefined,
+        duration || 60,
       );
 
       // 2. Création de la réunion dans notre BDD
@@ -77,7 +92,7 @@ export class ZoomController {
       return {
         success: true,
         meeting,
-        zoomData: zoomMeeting
+        zoomData: zoomMeeting,
       };
     } catch (e: any) {
       const detail = e?.message || 'Erreur inconnue';
@@ -93,37 +108,49 @@ export class ZoomController {
       const result = await this.zoomCalendarService.syncMeetings(req.user);
       return {
         success: true,
-        ...result
+        ...result,
       };
     } catch (e: any) {
       console.error('Erreur Sync Zoom Calendar:', e.message);
-      throw new BadRequestException(`Échec de la synchronisation du calendrier Zoom — ${e.message}`);
+      throw new BadRequestException(
+        `Échec de la synchronisation du calendrier Zoom — ${e.message}`,
+      );
     }
   }
 
   // ---- Webhook de Zoom ----
 
   @Post('webhook')
-  async handleZoomWebhook(@Body() body: any, @Headers('x-zm-signature') signature: string, @Headers('x-zm-request-timestamp') timestamp: string) {
+  async handleZoomWebhook(
+    @Body() body: any,
+    @Headers('x-zm-signature') signature: string,
+    @Headers('x-zm-request-timestamp') timestamp: string,
+  ) {
     const webhookSecret = this.configService.get('ZOOM_WEBHOOK_SECRET');
     if (!webhookSecret) {
-      console.warn("ZOOM_WEBHOOK_SECRET non configuré");
+      console.warn('ZOOM_WEBHOOK_SECRET non configuré');
       return { success: false };
     }
 
     // 1. Validation de l'Endpoint (Zoom URL Validation Event)
     if (body.event === 'endpoint.url_validation') {
       const plainToken = body.payload.plainToken;
-      const hashForValidate = crypto.createHmac('sha256', webhookSecret).update(plainToken).digest('hex');
+      const hashForValidate = crypto
+        .createHmac('sha256', webhookSecret)
+        .update(plainToken)
+        .digest('hex');
       return {
         plainToken: plainToken,
-        encryptedToken: hashForValidate
+        encryptedToken: hashForValidate,
       };
     }
 
     // 2. Sécurité : vérifier la signature du Webhook
     const message = `v0:${timestamp}:${JSON.stringify(body)}`;
-    const hash = crypto.createHmac('sha256', webhookSecret).update(message).digest('hex');
+    const hash = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(message)
+      .digest('hex');
     const signatureGenerated = `v0=${hash}`;
     if (signature !== signatureGenerated) {
       throw new UnauthorizedException('Signature Webhook Invalide');
@@ -134,9 +161,11 @@ export class ZoomController {
 
     if (body.event === 'meeting.ended') {
       const zoomMeetingId = body.payload.object.id;
-      console.log(`✅ La réunion Zoom ${zoomMeetingId} est terminée. Nous pouvons maintenant attendre le fichier du watcher local !`);
-      
-      // Ici, nous pourrions par exemple chercher la réunion dans notre BDD 
+      console.log(
+        `✅ La réunion Zoom ${zoomMeetingId} est terminée. Nous pouvons maintenant attendre le fichier du watcher local !`,
+      );
+
+      // Ici, nous pourrions par exemple chercher la réunion dans notre BDD
       // et lui envoyer une notification ou changer son statut.
     }
 
@@ -154,16 +183,23 @@ export class ZoomController {
   ) {
     const expectedSecret = this.configService.get('ZOOM_WATCHER_SECRET');
     if (!expectedSecret || secret !== expectedSecret) {
-      throw new UnauthorizedException('Clé secrète invalide ou non configurée.');
+      throw new UnauthorizedException(
+        'Clé secrète invalide ou non configurée.',
+      );
     }
 
     if (!file) {
       throw new BadRequestException('Aucun fichier audio fourni.');
     }
 
-    const allUsersResult = await this.usersService.findAll({ page: 1, limit: 1 });
+    const allUsersResult = await this.usersService.findAll({
+      page: 1,
+      limit: 1,
+    });
     if (allUsersResult.meta.total === 0) {
-      throw new BadRequestException('Aucun utilisateur dans la base pour créer la réunion.');
+      throw new BadRequestException(
+        'Aucun utilisateur dans la base pour créer la réunion.',
+      );
     }
     const defaultUser = allUsersResult.data[0];
 
@@ -190,9 +226,13 @@ export class ZoomController {
       new Date(meeting.createdAt) >= sixHoursAgo;
 
     if (isReusable) {
-      console.log(`[Zoom Watcher] Réutilisation de la réunion existante: ${meeting!.id} (${meeting!.title})`);
+      console.log(
+        `[Zoom Watcher] Réutilisation de la réunion existante: ${meeting!.id} (${meeting!.title})`,
+      );
     } else {
-      console.log(`[Zoom Watcher] Aucune réunion Zoom en cours trouvée. Création d'une nouvelle réunion: "${title}"`);
+      console.log(
+        `[Zoom Watcher] Aucune réunion Zoom en cours trouvée. Création d'une nouvelle réunion: "${title}"`,
+      );
       meeting = await this.meetingsService.create(defaultUser, {
         title,
         status: MeetingStatus.IN_PROGRESS,
@@ -210,13 +250,16 @@ export class ZoomController {
         const lines = body.chat_text.split('\n');
         let currentSpeaker = 'Inconnu';
         let currentText = '';
-        
+
         for (const line of lines) {
           // Format classique Zoom: "14:55:03  From John Doe to Everyone:"
           const match = line.match(/\d{2}:\d{2}:\d{2}\s+From\s+(.+?)\s+to/i);
           if (match) {
             if (currentText.trim()) {
-              chatHistoryArray.push({ speaker: currentSpeaker, text: currentText.trim() });
+              chatHistoryArray.push({
+                speaker: currentSpeaker,
+                text: currentText.trim(),
+              });
             }
             currentSpeaker = match[1].trim();
             currentText = '';
@@ -225,13 +268,18 @@ export class ZoomController {
           }
         }
         if (currentText.trim()) {
-          chatHistoryArray.push({ speaker: currentSpeaker, text: currentText.trim() });
+          chatHistoryArray.push({
+            speaker: currentSpeaker,
+            text: currentText.trim(),
+          });
         }
 
         if (chatHistoryArray.length > 0) {
           resolvedMeeting.chatHistory = JSON.stringify(chatHistoryArray);
           await this.meetingRepository.save(resolvedMeeting);
-          console.log(`[Zoom Watcher] Historique de chat sauvé (${chatHistoryArray.length} messages)`);
+          console.log(
+            `[Zoom Watcher] Historique de chat sauvé (${chatHistoryArray.length} messages)`,
+          );
         }
       } catch (e) {
         console.error('[Zoom Watcher] Erreur lors du parsing du chat:', e);
@@ -240,22 +288,37 @@ export class ZoomController {
 
     const extension = file.originalname.split('.').pop() || 'm4a';
     const objectName = `zoom_${resolvedMeeting.id}.${extension}`;
-    
+
     let mimeType = file.mimetype;
     if (extension === 'mp4') mimeType = 'video/mp4';
     else if (extension === 'm4a') mimeType = 'audio/mp4';
 
     try {
-      await this.minioClient.putObject('recordings', objectName, file.buffer, file.size, { 'Content-Type': mimeType });
+      await this.minioClient.putObject(
+        'recordings',
+        objectName,
+        file.buffer,
+        file.size,
+        { 'Content-Type': mimeType },
+      );
     } catch (error) {
       console.error('MinIO Upload Error (Zoom Watcher):', error);
       throw new BadRequestException("Erreur lors de l'upload sur MinIO");
     }
 
     const minioUrl = `http://${this.configService.get('MINIO_ENDPOINT')}:${this.configService.get('MINIO_PORT')}/recordings/${objectName}`;
-    
-    await this.recordingsService.createFromWebhook(resolvedMeeting.id, minioUrl, objectName, resolvedMeeting.id);
 
-    return { success: true, message: 'Fichier Zoom reçu et traitement démarré.', meetingId: resolvedMeeting.id };
+    await this.recordingsService.createFromWebhook(
+      resolvedMeeting.id,
+      minioUrl,
+      objectName,
+      resolvedMeeting.id,
+    );
+
+    return {
+      success: true,
+      message: 'Fichier Zoom reçu et traitement démarré.',
+      meetingId: resolvedMeeting.id,
+    };
   }
 }

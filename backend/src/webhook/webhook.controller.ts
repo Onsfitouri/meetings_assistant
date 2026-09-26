@@ -5,7 +5,7 @@ import { WebhookService, MinioEvent } from './webhook.service';
 export class WebhookController {
   private readonly logger = new Logger(WebhookController.name);
 
-  constructor(private readonly webhookService: WebhookService) { }
+  constructor(private readonly webhookService: WebhookService) {}
 
   @Post('minio')
   @HttpCode(200)

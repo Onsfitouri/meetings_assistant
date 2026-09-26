@@ -844,6 +844,7 @@ export default function ScoringPage() {
                                 <Link
                                   href={`/dashboard/scoring/${recId}`}
                                   style={{ background: 'none', border: 'none', color: '#6366f1', cursor: 'pointer', padding: 0 }}
+                                  title="Consulter les détails du scoring de la réunion"
                                 >
                                   <Eye size={14} />
                                 </Link>

@@ -1,11 +1,12 @@
 // frontend/app/login/page.tsx
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Sparkles, ArrowRight, Loader2, PlayCircle, Mic, Bot, Lock, Clock } from 'lucide-react';
 
-export default function LoginPage() {
+// Composant interne qui utilise useSearchParams (necessite Suspense en Next.js 16)
+function LoginPageInner() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -42,7 +43,10 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login(email, password);
-      router.push('/dashboard');
+      // window.location.href préserve le domaine public (tunnel Cloudflare)
+      // router.push() résout vers localhost en interne
+      const returnTo = searchParams?.get('returnTo') || '/dashboard';
+      window.location.href = returnTo;
     } catch (err: any) {
       // Cas brute-force (429 Too Many Requests)
       if (err?.response?.status === 429) {
@@ -57,7 +61,9 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = () => {
-    window.location.href = 'http://localhost:3000/auth/google';
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const frontendUrl = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+    window.location.href = `${apiUrl}/auth/google?frontendUrl=${frontendUrl}`;
   };
 
   return (
@@ -210,5 +216,21 @@ export default function LoginPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+// Export par defaut avec Suspense (requis par Next.js 16 pour useSearchParams)
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
+        <div className="flex items-center gap-3 text-white">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span>Chargement...</span>
+        </div>
+      </main>
+    }>
+      <LoginPageInner />
+    </Suspense>
   );
 }

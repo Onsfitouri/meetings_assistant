@@ -4,6 +4,8 @@ import time
 import re
 import io
 import requests
+from datetime import datetime, timedelta
+from pathlib import Path
 from redis import Redis
 from dotenv import load_dotenv
 from langchain_mistralai import ChatMistralAI, MistralAIEmbeddings
@@ -28,11 +30,19 @@ except ImportError:
     HAS_DOCX = False
 
 load_dotenv()
+root_env = Path(__file__).resolve().parent.parent / '.env'
+if root_env.is_file():
+    from dotenv import dotenv_values
+    root_values = dotenv_values(root_env)
+    if root_values.get('MISTRAL_API_KEY'):
+        os.environ['MISTRAL_API_KEY'] = root_values['MISTRAL_API_KEY']
 
 # --- Config & Connexions ---
 redis_client = Redis(
     host=os.getenv('REDIS_HOST', 'localhost'),
     port=int(os.getenv('REDIS_PORT', '6379')),
+    socket_timeout=None,
+    socket_connect_timeout=5,
     decode_responses=True
 )
 
@@ -56,8 +66,9 @@ vector_db = Chroma(
 
 llm = ChatMistralAI(
     mistral_api_key=os.getenv('MISTRAL_API_KEY'),
-    model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
-    temperature=0.3
+    model=os.getenv('MISTRAL_LLM_MODEL', 'ministral-8b-latest'),
+    temperature=0.3,
+    max_retries=0
 )
 
 # --- Prompts ---
@@ -99,24 +110,26 @@ JSON:
 """)
 
 def extract_filters(question: str) -> dict:
-    try:
-        current_date = time.strftime("%Y-%m-%d")
-        chain = filter_prompt | llm
-        response = chain.invoke({"question": question, "current_date": current_date})
-        
-        # Nettoyage de la réponse
-        text = response.content.strip()
-        if "```" in text:
-            text = text.split("```")[1]
-            if text.startswith("json"):
-                text = text[4:]
-        
-        filters = json.loads(text.strip())
-        print(f"Extracted filters: {filters}")
-        return filters
-    except Exception as e:
-        print(f"Error extracting filters: {e}")
-        return {}
+    """Extrait les filtres simples sans consommer un appel LLM supplémentaire."""
+    normalized = question.lower()
+    filters = {}
+
+    participants_match = re.search(r'(?:avec|de|pour)\s+(\d+)\s+participants?', normalized)
+    if participants_match:
+        filters["participantsCount"] = int(participants_match.group(1))
+
+    date_match = re.search(r'\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?\b', normalized)
+    if date_match:
+        day, month, year = date_match.groups()
+        year_number = int(year) if year else datetime.now().year
+        filters["meetingDate"] = f"{year_number:04d}-{int(month):02d}-{int(day):02d}"
+    elif "hier" in normalized:
+        filters["meetingDate"] = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    elif "aujourd'hui" in normalized or "aujourd’hui" in normalized:
+        filters["meetingDate"] = datetime.now().strftime("%Y-%m-%d")
+
+    print(f"Extracted filters locally: {filters}")
+    return filters
 
 # --- Fonctions de traitement ---
 
@@ -427,15 +440,17 @@ def process_chat(job_data: dict):
 
         # ── Déclencher le scoring RAG ──────────────────────────────
         try:
+            target_recording_id = explicit_recording_id or (docs[0].metadata.get('recordingId') if docs else None)
             publish_scoring_job({
                 'type': 'rag',
+                'recordingId': target_recording_id,
                 'chatId': chat_id,
                 'question': question,
                 'answer': response.content,
                 'sources': [{'page_content': d.page_content, **d.metadata} for d in docs[:10]],
                 'latencyMs': latency_ms,
             })
-            print("Scoring job queued for RAG chat")
+            print(f"Scoring job queued for RAG chat (recordingId={target_recording_id})")
         except Exception as score_err:
             print(f"Warning: Could not queue RAG scoring job: {score_err}")
 

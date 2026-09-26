@@ -9,4 +9,4 @@ import { MeetingsModule } from 'src/meetings/meetings.module';
   controllers: [WebhookController],
   providers: [WebhookService],
 })
-export class WebhookModule { }
+export class WebhookModule {}

@@ -31,7 +31,6 @@ export class DepartmentsService {
     return department;
   }
 
-
   async update(id: string, name: string): Promise<Department> {
     const department = await this.findOne(id);
     department.name = name;

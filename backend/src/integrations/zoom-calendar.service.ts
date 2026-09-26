@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
-import { Meeting, MeetingStatus, PlatformType } from '../meetings/meeting.entity';
+import {
+  Meeting,
+  MeetingStatus,
+  PlatformType,
+} from '../meetings/meeting.entity';
 import { User } from '../users/user.entity';
 import { ZoomService } from './zoom.service';
 
@@ -17,9 +21,11 @@ export class ZoomCalendarService {
     private readonly zoomService: ZoomService,
   ) {}
 
-  async syncMeetings(user: User): Promise<{ created: number; updated: number; totalFetched: number }> {
+  async syncMeetings(
+    user: User,
+  ): Promise<{ created: number; updated: number; totalFetched: number }> {
     this.logger.log(`Starting Zoom Calendar Sync for user: ${user.email}`);
-    
+
     let createdCount = 0;
     let updatedCount = 0;
 
@@ -35,25 +41,28 @@ export class ZoomCalendarService {
         let meeting = await this.meetingRepository.findOne({
           where: [
             { zoomMeetingId: zoomId },
-            { jitsiRoomName: zoomId, platform: PlatformType.ZOOM }
+            { jitsiRoomName: zoomId, platform: PlatformType.ZOOM },
           ],
-          relations: ['participants']
+          relations: ['participants'],
         });
 
         const startTime = new Date(zoomMeeting.start_time);
-        const endTime = new Date(startTime.getTime() + (zoomMeeting.duration || 60) * 60 * 1000);
+        const endTime = new Date(
+          startTime.getTime() + (zoomMeeting.duration || 60) * 60 * 1000,
+        );
         const title = zoomMeeting.topic || 'Réunion Zoom';
         const description = zoomMeeting.agenda || '';
         const jitsiRoomUrl = zoomMeeting.join_url || '';
 
         // 2. Fetch registrants / participants if possible
         let participants: User[] = [];
-        const registrants = await this.zoomService.fetchMeetingRegistrants(zoomId);
+        const registrants =
+          await this.zoomService.fetchMeetingRegistrants(zoomId);
         if (registrants && registrants.length > 0) {
           const emails = registrants.map((r: any) => r.email).filter(Boolean);
           if (emails.length > 0) {
             participants = await this.userRepository.find({
-              where: { email: In(emails) }
+              where: { email: In(emails) },
             });
           }
         }
@@ -84,7 +93,7 @@ export class ZoomCalendarService {
           meeting.jitsiRoomUrl = jitsiRoomUrl;
           meeting.zoomMeetingId = zoomId;
           meeting.jitsiRoomName = zoomId;
-          
+
           // Merge or overwrite participants
           if (participants.length > 0) {
             meeting.participants = participants;
@@ -101,7 +110,10 @@ export class ZoomCalendarService {
         totalFetched: zoomMeetings.length,
       };
     } catch (error) {
-      this.logger.error(`Error during Zoom Calendar Sync: ${error.message}`, error.stack);
+      this.logger.error(
+        `Error during Zoom Calendar Sync: ${error.message}`,
+        error.stack,
+      );
       throw error;
     }
   }

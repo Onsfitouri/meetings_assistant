@@ -247,13 +247,19 @@ export default function MeetingScoringDetailPage() {
           {/* RAG Assistant */}
           {ragScore ? (
             <SectionCard title="Performance RAG" icon={<Bot size={18} />} color="#f59e0b">
-              <ScoreRow label="Fidélité des réponses RAG" value={ragScore.ragAnswerFaithfulness} />
-              <ScoreRow label="Pertinence du contexte" value={ragScore.ragContextRelevance} />
-              <ScoreRow label="Pertinence de la réponse" value={ragScore.ragAnswerRelevance} />
-              <ScoreRow label="Risque d'hallucination" value={ragScore.ragHallucinationRisk} />
-              <div style={{ marginTop: 16, padding: 12, background: 'var(--bg-card-deep)', border: '1px solid var(--border-subtle)', borderRadius: 10, display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                <span style={{ color: 'var(--text-sub)' }}>Latence RAG :</span>
-                <strong style={{ color: '#f59e0b' }}>{ragScore.ragLatencyMs ? `${Math.round(ragScore.ragLatencyMs)} ms` : '—'}</strong>
+              <ScoreRow label="Fidélité des réponses RAG" value={ragScore.ragAnswerFaithfulness} tooltip="Reflète fidèlement les documents extraits sans hallucination" />
+              <ScoreRow label="Pertinence du contexte" value={ragScore.ragContextRelevance} tooltip="Similarité sémantique entre la question et les fragments trouvés" />
+              <ScoreRow label="Pertinence de la réponse" value={ragScore.ragAnswerRelevance} tooltip="Répond précisément à la requête utilisateur" />
+              <ScoreRow label="Risque d'hallucination" value={ragScore.ragHallucinationRisk} tooltip="Probabilité d'invention d'informations" />
+              <div style={{ marginTop: 16, padding: 12, background: 'var(--bg-card-deep)', border: '1px solid var(--border-subtle)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-sub)' }}>Sources analysées :</span>
+                  <strong style={{ color: 'var(--text-main)' }}>{ragScore.ragSourcesCount ?? '—'} docs</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-sub)' }}>Latence RAG :</span>
+                  <strong style={{ color: '#f59e0b' }}>{ragScore.ragLatencyMs ? `${Math.round(ragScore.ragLatencyMs)} ms` : '—'}</strong>
+                </div>
               </div>
             </SectionCard>
           ) : (
@@ -263,15 +269,43 @@ export default function MeetingScoringDetailPage() {
           )}
 
           {/* Explication du Juge IA (Groq/LLaMA 3) */}
-          {(transScore?.llmExplanation || sumScore?.llmExplanation) && (
+          {(transScore?.llmExplanation || sumScore?.llmExplanation || ragScore?.llmExplanation) && (
             <div style={{ gridColumn: '1 / -1' }}>
               <SectionCard title="Commentaires d'Évaluation — Juge IA (Groq / LLaMA 3.1)" icon={<MessageSquare size={18} />} color="#8b5cf6">
                 <div style={{
                   background: 'var(--bg-card-deep)', border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 20,
+                  display: 'flex', flexDirection: 'column', gap: 14,
                 }}>
-                  <p style={{ margin: 0, fontSize: 14, color: 'var(--text-main)', lineHeight: 1.6, fontStyle: 'italic' }}>
-                    "{sumScore?.llmExplanation || transScore?.llmExplanation}"
-                  </p>
+                  {ragScore?.llmExplanation && (
+                    <div>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        RAG Assistant
+                      </span>
+                      <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-main)', lineHeight: 1.6, fontStyle: 'italic' }}>
+                        "{ragScore.llmExplanation}"
+                      </p>
+                    </div>
+                  )}
+                  {sumScore?.llmExplanation && (
+                    <div>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#10b981', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        Résumé & Synthèse
+                      </span>
+                      <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-main)', lineHeight: 1.6, fontStyle: 'italic' }}>
+                        "{sumScore.llmExplanation}"
+                      </p>
+                    </div>
+                  )}
+                  {transScore?.llmExplanation && transScore.llmExplanation !== sumScore?.llmExplanation && (
+                    <div>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#6366f1', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        Transcription ASR
+                      </span>
+                      <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-main)', lineHeight: 1.6, fontStyle: 'italic' }}>
+                        "{transScore.llmExplanation}"
+                      </p>
+                    </div>
+                  )}
                 </div>
               </SectionCard>
             </div>

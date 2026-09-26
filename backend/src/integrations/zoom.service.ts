@@ -56,7 +56,9 @@ export class ZoomService {
       });
       if (!response.ok) {
         const err = await response.text();
-        this.logger.error(`[Zoom] Failed fetching scheduled meetings (${response.status}): ${err}`);
+        this.logger.error(
+          `[Zoom] Failed fetching scheduled meetings (${response.status}): ${err}`,
+        );
         throw new Error('Failed to fetch scheduled meetings from Zoom');
       }
       const data = await response.json();
@@ -66,7 +68,11 @@ export class ZoomService {
     return meetings;
   }
 
-  async createMeeting(topic: string, startTime?: Date, durationMinutes: number = 60): Promise<any> {
+  async createMeeting(
+    topic: string,
+    startTime?: Date,
+    durationMinutes: number = 60,
+  ): Promise<any> {
     const token = await this.getAccessToken();
 
     const payload: any = {
@@ -89,7 +95,7 @@ export class ZoomService {
     const response = await fetch('https://api.zoom.us/v2/users/me/meetings', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${token}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
@@ -97,7 +103,9 @@ export class ZoomService {
 
     if (!response.ok) {
       const errorData = await response.text();
-      this.logger.error(`[Zoom] Échec création meeting (${response.status}): ${errorData}`);
+      this.logger.error(
+        `[Zoom] Échec création meeting (${response.status}): ${errorData}`,
+      );
       let reason = `HTTP ${response.status}`;
       try {
         const parsed = JSON.parse(errorData);
@@ -112,19 +120,24 @@ export class ZoomService {
   async fetchMeetingRegistrants(meetingId: string): Promise<any[]> {
     try {
       const token = await this.getAccessToken();
-      const response = await fetch(`https://api.zoom.us/v2/meetings/${meetingId}/registrants`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `https://api.zoom.us/v2/meetings/${meetingId}/registrants`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+      );
       if (!response.ok) {
         return [];
       }
       const data = await response.json();
       return data.registrants || [];
     } catch (e) {
-      this.logger.warn(`[Zoom] Could not fetch registrants for meeting ${meetingId}: ${e.message}`);
+      this.logger.warn(
+        `[Zoom] Could not fetch registrants for meeting ${meetingId}: ${e.message}`,
+      );
       return [];
     }
   }

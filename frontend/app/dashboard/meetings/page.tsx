@@ -5,7 +5,20 @@ import api from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import CreateMeetingModal from '@/components/CreateMeetingModal';
-import { Video, Clock, Users, ChevronRight, PlusCircle, Loader2, Search, Filter, X, Tag as TagIcon } from 'lucide-react';
+import { Video, Clock, Users, ChevronRight, ChevronLeft, PlusCircle, Loader2, Search, Filter, X, Tag as TagIcon } from 'lucide-react';
+
+function getPageNumbers(current: number, total: number): (number | string)[] {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  if (current <= 3) {
+    return [1, 2, 3, 4, '...', total];
+  }
+  if (current >= total - 2) {
+    return [1, '...', total - 3, total - 2, total - 1, total];
+  }
+  return [1, '...', current - 1, current, current + 1, '...', total];
+}
 
 interface Meeting {
   id: string;
@@ -40,6 +53,8 @@ export default function MeetingsLibraryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 10;
   
   const handleMeetingCreated = (meeting: any) => {
     setIsModalOpen(false);
@@ -47,8 +62,11 @@ export default function MeetingsLibraryPage() {
       router.push(`/meeting/${meeting.id}`);
     } else {
       setIsLoading(true);
-      api.get<PaginatedMeetings>('/meetings')
-        .then(res => setMeetings(res.data.data))
+      api.get<PaginatedMeetings>('/meetings?limit=1000')
+        .then(res => {
+          const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+          setMeetings(list);
+        })
         .catch(err => console.error(err))
         .finally(() => setIsLoading(false));
     }
@@ -67,6 +85,10 @@ export default function MeetingsLibraryPage() {
 
   const parsedDateQuery = useMemo(() => {
     if (!dateQuery) return null;
+    const parts = dateQuery.split('-').map(Number);
+    if (parts.length === 3 && !parts.some(isNaN)) {
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
     const parsed = new Date(dateQuery);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }, [dateQuery]);
@@ -82,8 +104,11 @@ export default function MeetingsLibraryPage() {
   // Chargement des données
   useEffect(() => {
     if (user) {
-      api.get<PaginatedMeetings>('/meetings')
-        .then(res => setMeetings(res.data.data))
+      api.get<PaginatedMeetings>('/meetings?limit=1000')
+        .then(res => {
+          const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+          setMeetings(list);
+        })
         .catch(err => console.error(err))
         .finally(() => setIsLoading(false));
     }
@@ -185,6 +210,18 @@ export default function MeetingsLibraryPage() {
 
     return tabMatch && searchMatch && advancedMatch;
   });
+
+  // Réinitialiser la page courante quand un filtre change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, searchQuery, dateQuery, dateFilter, durationFilter, participantsFilter, tagFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredMeetings.length / ITEMS_PER_PAGE));
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, filteredMeetings.length);
+  const paginatedMeetings = useMemo(() => {
+    return filteredMeetings.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredMeetings, startIndex, ITEMS_PER_PAGE]);
 
   const tabs = ['Toutes', 'Terminées', 'En cours', 'Planifiées'];
 
@@ -393,7 +430,7 @@ export default function MeetingsLibraryPage() {
             <p>Aucune réunion trouvée dans cette catégorie.</p>
           </div>
         ) : (
-          filteredMeetings.map((meeting) => (
+          paginatedMeetings.map((meeting) => (
             <Link 
               key={meeting.id} 
               href={`/meeting/${meeting.id}`}
@@ -473,6 +510,71 @@ export default function MeetingsLibraryPage() {
           ))
         )}
       </div>
+
+      {/* Barre de Pagination */}
+      {!isLoading && filteredMeetings.length > 0 && (
+        <div 
+          className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-8 pt-6"
+          style={{ borderTop: '1px solid var(--border-color)' }}
+        >
+          <p className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+            Affichage de <span className="font-semibold" style={{ color: 'var(--text-main)' }}>{filteredMeetings.length === 0 ? 0 : startIndex + 1}</span> à{' '}
+            <span className="font-semibold" style={{ color: 'var(--text-main)' }}>{endIndex}</span> sur{' '}
+            <span className="font-semibold" style={{ color: 'var(--text-main)' }}>{filteredMeetings.length}</span> réunion{filteredMeetings.length > 1 ? 's' : ''}
+          </p>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-700/30"
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" /> Précédent
+              </button>
+
+              <div className="flex items-center gap-1">
+                {getPageNumbers(currentPage, totalPages).map((p, idx) => {
+                  if (p === '...') {
+                    return (
+                      <span key={`ellipsis-${idx}`} className="px-2 py-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        …
+                      </span>
+                    );
+                  }
+                  const isCurrent = p === currentPage;
+                  return (
+                    <button
+                      key={`page-${p}`}
+                      onClick={() => setCurrentPage(p as number)}
+                      className={`w-8 h-8 rounded-lg text-xs font-semibold transition flex items-center justify-center ${
+                        isCurrent ? 'bg-blue-600 text-white shadow-sm' : 'hover:bg-slate-700/30'
+                      }`}
+                      style={{
+                        background: isCurrent ? '#2563eb' : 'var(--bg-card)',
+                        border: isCurrent ? '1px solid #2563eb' : '1px solid var(--border-color)',
+                        color: isCurrent ? '#ffffff' : 'var(--text-main)',
+                      }}
+                    >
+                      {p}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-700/30"
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+              >
+                Suivant <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <CreateMeetingModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onSuccess={handleMeetingCreated} />
     </div>
   );

@@ -46,15 +46,20 @@ const mockMeetingRepo = {
   manager: {
     getRepository: jest.fn().mockReturnValue({
       find: jest.fn().mockResolvedValue([]),
+      delete: jest.fn().mockResolvedValue({ affected: 0 }),
     }),
   },
 };
 
-const mockMailerService   = { sendMeetingInvitation: jest.fn().mockResolvedValue(undefined) };
+const mockMailerService = {
+  sendMeetingInvitation: jest.fn().mockResolvedValue(undefined),
+};
 const mockRecordingsService = { findAll: jest.fn() };
-const mockUsersService    = { findByEmail: jest.fn(), create: jest.fn() };
-const mockNotificationsService = { create: jest.fn().mockResolvedValue(undefined) };
-const mockActivityLogsService  = { log: jest.fn().mockResolvedValue(undefined) };
+const mockUsersService = { findByEmail: jest.fn(), create: jest.fn() };
+const mockNotificationsService = {
+  create: jest.fn().mockResolvedValue(undefined),
+};
+const mockActivityLogsService = { log: jest.fn().mockResolvedValue(undefined) };
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -68,11 +73,11 @@ describe('MeetingsService', () => {
       providers: [
         MeetingsService,
         { provide: getRepositoryToken(Meeting), useValue: mockMeetingRepo },
-        { provide: MailerService,              useValue: mockMailerService },
-        { provide: RecordingsService,          useValue: mockRecordingsService },
-        { provide: UsersService,               useValue: mockUsersService },
-        { provide: NotificationsService,       useValue: mockNotificationsService },
-        { provide: ActivityLogsService,        useValue: mockActivityLogsService },
+        { provide: MailerService, useValue: mockMailerService },
+        { provide: RecordingsService, useValue: mockRecordingsService },
+        { provide: UsersService, useValue: mockUsersService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: ActivityLogsService, useValue: mockActivityLogsService },
       ],
     }).compile();
 
@@ -93,7 +98,9 @@ describe('MeetingsService', () => {
       mockMeetingRepo.create.mockReturnValue(savedMeeting);
       mockMeetingRepo.save.mockResolvedValue(savedMeeting);
 
-      const result = await service.create(user as any, { title: 'Réunion Test' });
+      const result = await service.create(user as any, {
+        title: 'Réunion Test',
+      });
 
       expect(mockMeetingRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -128,7 +135,10 @@ describe('MeetingsService', () => {
       const meetings = [makeMeeting(), makeMeeting({ id: 'meeting-2' })];
       mockMeetingRepo.findAndCount.mockResolvedValue([meetings, 2]);
 
-      const result = await service.findAll(adminUser as any, { page: 1, limit: 10 });
+      const result = await service.findAll(adminUser as any, {
+        page: 1,
+        limit: 10,
+      });
 
       expect(result.data).toHaveLength(2);
       expect(result.meta.total).toBe(2);
@@ -143,7 +153,10 @@ describe('MeetingsService', () => {
       const meetings = Array(10).fill(makeMeeting());
       mockMeetingRepo.findAndCount.mockResolvedValue([meetings, 15]);
 
-      const result = await service.findAll(adminUser as any, { page: 1, limit: 10 });
+      const result = await service.findAll(adminUser as any, {
+        page: 1,
+        limit: 10,
+      });
 
       expect(result.data).toHaveLength(10);
       expect(result.meta.total).toBe(15);
@@ -195,7 +208,9 @@ describe('MeetingsService', () => {
 
     it('should return the meeting when user is ADMIN', async () => {
       const admin = makeUser({ role: UserRole.ADMIN });
-      const meeting = makeMeeting({ organizer: makeUser({ id: 'other-user' }) });
+      const meeting = makeMeeting({
+        organizer: makeUser({ id: 'other-user' }),
+      });
       mockMeetingRepo.findOne.mockResolvedValue(meeting);
 
       const result = await service.findOne('meeting-1', admin as any);
@@ -233,10 +248,9 @@ describe('MeetingsService', () => {
 
       await service.updateStatus('meeting-1', MeetingStatus.PROCESSED);
 
-      expect(mockMeetingRepo.update).toHaveBeenCalledWith(
-        'meeting-1',
-        { status: MeetingStatus.PROCESSED },
-      );
+      expect(mockMeetingRepo.update).toHaveBeenCalledWith('meeting-1', {
+        status: MeetingStatus.PROCESSED,
+      });
     });
   });
 

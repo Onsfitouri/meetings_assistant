@@ -52,8 +52,8 @@ describe('UsersService', () => {
       providers: [
         UsersService,
         { provide: getRepositoryToken(User), useValue: mockUserRepo },
-        { provide: MailerService,            useValue: mockMailerService },
-        { provide: ActivityLogsService,      useValue: mockActivityLogsService },
+        { provide: MailerService, useValue: mockMailerService },
+        { provide: ActivityLogsService, useValue: mockActivityLogsService },
       ],
     }).compile();
 
@@ -93,7 +93,11 @@ describe('UsersService', () => {
       mockUserRepo.findOne.mockResolvedValue(mockUser()); // doublon trouvé
 
       await expect(
-        service.create({ name: 'Test', email: 'ons@meetmind.io', password: 'pass' }),
+        service.create({
+          name: 'Test',
+          email: 'ons@meetmind.io',
+          password: 'pass',
+        }),
       ).rejects.toThrow(ConflictException);
 
       expect(mockUserRepo.create).not.toHaveBeenCalled();
@@ -105,7 +109,11 @@ describe('UsersService', () => {
       mockUserRepo.create.mockReturnValue(savedUser);
       mockUserRepo.save.mockResolvedValue(savedUser);
 
-      await service.create({ name: 'New', email: 'new@meetmind.io', password: 'p' });
+      await service.create({
+        name: 'New',
+        email: 'new@meetmind.io',
+        password: 'p',
+      });
 
       // L'email est envoyé en arrière-plan, on vérifie juste qu'il est appelé
       expect(mockMailerService.sendInvitationEmail).toHaveBeenCalled();
@@ -126,7 +134,9 @@ describe('UsersService', () => {
     it('should throw NotFoundException when user is not found', async () => {
       mockUserRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.findById('non-existent')).rejects.toThrow(NotFoundException);
+      await expect(service.findById('non-existent')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -139,7 +149,9 @@ describe('UsersService', () => {
 
       const result = await service.findByEmail('ons@meetmind.io');
       expect(result).toEqual(user);
-      expect(mockUserRepo.findOne).toHaveBeenCalledWith({ where: { email: 'ons@meetmind.io' } });
+      expect(mockUserRepo.findOne).toHaveBeenCalledWith({
+        where: { email: 'ons@meetmind.io' },
+      });
     });
 
     it('should return null when email is not found', async () => {
@@ -248,7 +260,9 @@ describe('UsersService', () => {
     it('should throw NotFoundException when token does not exist', async () => {
       mockUserRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.verifySetupToken('bad-token')).rejects.toThrow(NotFoundException);
+      await expect(service.verifySetupToken('bad-token')).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should throw ConflictException when token is expired', async () => {
@@ -260,7 +274,9 @@ describe('UsersService', () => {
       } as User;
       mockUserRepo.findOne.mockResolvedValue(user);
 
-      await expect(service.verifySetupToken('expired-token')).rejects.toThrow(ConflictException);
+      await expect(service.verifySetupToken('expired-token')).rejects.toThrow(
+        ConflictException,
+      );
     });
   });
 });

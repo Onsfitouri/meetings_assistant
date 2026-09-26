@@ -36,7 +36,6 @@ const navItems = [
   { name: 'Notes',            href: '/dashboard/notes',          icon: StickyNote },
   { name: 'Notifications',    href: '/dashboard/notifications',  icon: Bell },
   { name: 'Équipes',          href: '/dashboard/teams',          icon: Users },
-  { name: 'Rapports',         href: '/dashboard/reports',        icon: FileText },
   { name: 'Paramètres',       href: '/dashboard/settings',       icon: Settings },
   { name: 'Mon Profil',       href: '/dashboard/profile',        icon: User },
   { name: 'Integrations',     href: '/dashboard/integrations',   icon: Puzzle },

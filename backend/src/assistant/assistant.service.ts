@@ -21,7 +21,11 @@ export class AssistantService {
     private recordingsService: RecordingsService,
   ) {}
 
-  async ask(user: User, question: string, recordingId?: string): Promise<AssistantChat> {
+  async ask(
+    user: User,
+    question: string,
+    recordingId?: string,
+  ): Promise<AssistantChat> {
     // Vérification de l'accès à la recording (si spécifiée)
     if (recordingId) {
       await this.recordingsService.findOne(recordingId, user);
@@ -46,8 +50,11 @@ export class AssistantService {
       // Pour le RAG central, on récupère uniquement les IDs autorisés pour cet utilisateur
       // Pour le RAG central, on récupère uniquement les IDs autorisés pour cet utilisateur
       // findAll renvoie maintenant un PaginatedResult — on utilise .data pour les IDs
-      const result = await this.recordingsService.findAll(user, { page: 1, limit: 1000 });
-      allowedRecordingIds = result.data.map(r => r.id);
+      const result = await this.recordingsService.findAll(user, {
+        page: 1,
+        limit: 1000,
+      });
+      allowedRecordingIds = result.data.map((r) => r.id);
     }
 
     try {
@@ -57,11 +64,15 @@ export class AssistantService {
         userId: user.id,
         recordingId: recordingId,
         allowedRecordingIds, // On passe la liste blanche d'IDs
-        isAdmin: user.role === 'admin'
+        isAdmin: user.role === 'admin',
       });
-      this.logger.log(`Chat ${chat.id} queued (Allowed IDs: ${allowedRecordingIds.length})`);
+      this.logger.log(
+        `Chat ${chat.id} queued (Allowed IDs: ${allowedRecordingIds.length})`,
+      );
     } catch (err) {
-      this.logger.warn(`Redis unavailable – chat job not queued: ${err.message}`);
+      this.logger.warn(
+        `Redis unavailable – chat job not queued: ${err.message}`,
+      );
       chat.status = ChatStatus.FAILED;
       await this.chatRepository.save(chat);
     }
@@ -69,7 +80,11 @@ export class AssistantService {
     return chat;
   }
 
-  async handleCallback(chatId: string, answer: string, sources: any): Promise<void> {
+  async handleCallback(
+    chatId: string,
+    answer: string,
+    sources: any,
+  ): Promise<void> {
     const chat = await this.chatRepository.findOne({ where: { id: chatId } });
     if (!chat) {
       this.logger.warn(`Received callback for unknown chat ID: ${chatId}`);
@@ -89,8 +104,7 @@ export class AssistantService {
     if (recordingId) {
       where.recordingId = recordingId;
     } else {
-      // Optionnel: décommenter si on veut que l'assistant général ne montre QUE les chats généraux
-      // where.recordingId = IsNull();
+      where.recordingId = IsNull();
     }
 
     return this.chatRepository.find({

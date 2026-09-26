@@ -3,6 +3,7 @@ import json
 import time
 import requests
 import re
+from pathlib import Path
 from redis import Redis
 from dotenv import load_dotenv
 from langchain_mistralai import ChatMistralAI
@@ -12,11 +13,23 @@ from langchain_core.prompts import ChatPromptTemplate
 _job_counter = 0
 
 load_dotenv()
+load_dotenv(Path(__file__).resolve().parent.parent / '.env', override=False)
+
+# Le fichier racine contient la clé renouvelée; les paramètres locaux restent
+# chargés depuis ai_workers/.env quand ils existent déjà dans l'environnement.
+root_env = Path(__file__).resolve().parent.parent / '.env'
+if root_env.is_file():
+    from dotenv import dotenv_values
+    root_values = dotenv_values(root_env)
+    if root_values.get('MISTRAL_API_KEY'):
+        os.environ['MISTRAL_API_KEY'] = root_values['MISTRAL_API_KEY']
 
 # Connexions
 redis_client = Redis(
     host=os.getenv('REDIS_HOST'),
     port=int(os.getenv('REDIS_PORT')),
+    socket_timeout=None,
+    socket_connect_timeout=5,
     decode_responses=True
 )
 
@@ -25,9 +38,12 @@ NESTJS_API_URL = os.getenv('NESTJS_API_URL')
 # Initialiser Mistral AI
 llm = ChatMistralAI(
     mistral_api_key=os.getenv('MISTRAL_API_KEY'),
-    model=os.getenv('MISTRAL_LLM_MODEL', 'mistral-large-latest'),
-    temperature=0.3
+    model=os.getenv('MISTRAL_LLM_MODEL', 'ministral-8b-latest'),
+    temperature=0.3,
+    max_retries=0
 )
+
+MISTRAL_LLM_MAX_RETRIES = max(1, int(os.getenv('MISTRAL_LLM_MAX_RETRIES', '3')))
 
 # cleaning function to remove ```json ... ``` or ``` ... ``` from LLM responses
 def clean_json_response(text: str) -> str:
@@ -89,7 +105,7 @@ Réponds UNIQUEMENT avec le JSON, sans texte supplémentaire.
 # TRAITEMENT
 # ========================
 
-def invoke_llm_with_retry(chain, input_data, max_retries=5):
+def invoke_llm_with_retry(chain, input_data, max_retries=MISTRAL_LLM_MAX_RETRIES):
     """Appelle le LLM avec retry et backoff exponentiel pour gérer les rate limits."""
     retry_delay = 2  # Commence à 2 secondes
     
@@ -104,8 +120,8 @@ def invoke_llm_with_retry(chain, input_data, max_retries=5):
             
             if attempt < max_retries - 1:
                 if is_rate_limit:
-                    # Pour les rate limits, utiliser un backoff plus agressif
-                    wait_time = retry_delay * (3 ** attempt) + (attempt * 1)  # 2s, 6s, 18s, 54s, 162s
+                    # La limite Mistral est généralement une fenêtre d'une minute.
+                    wait_time = 60 * (attempt + 1)
                     print(f"Rate limit detected (attempt {attempt + 1}/{max_retries}). Waiting {wait_time}s before retry...")
                 else:
                     # Pour les autres erreurs, backoff moins agressif
@@ -135,7 +151,7 @@ def process_summary(job_data: dict):
     # Appel LLM avec retry
     try:
         chain = summary_prompt | llm
-        response = invoke_llm_with_retry(chain, {'transcription': transcription, 'chat': chat_text}, max_retries=5)
+        response = invoke_llm_with_retry(chain, {'transcription': transcription, 'chat': chat_text})
         result = json.loads(clean_json_response(response.content))
 
         print(f"Summary generated for recording: {recording_id}")
@@ -182,7 +198,7 @@ def process_semantic(job_data: dict):
     # Appel LLM avec retry
     try:
         chain = semantic_prompt | llm
-        response = invoke_llm_with_retry(chain, {'transcription': transcription, 'chat': chat_text}, max_retries=5)
+        response = invoke_llm_with_retry(chain, {'transcription': transcription, 'chat': chat_text})
         result = json.loads(clean_json_response(response.content.strip()))
 
         print(f"Semantic analysis done for recording: {recording_id}")

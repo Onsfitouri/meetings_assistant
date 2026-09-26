@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { User } from '../users/user.entity';
 
 export enum NotificationType {
@@ -7,7 +14,7 @@ export enum NotificationType {
   MEETING_SCHEDULED = 'meeting_scheduled',
   NOTE_SHARED = 'note_shared',
   TEAM_MEMBER_JOINED = 'team_member_joined',
-  MEETING_REMINDER = 'meeting_reminder'
+  MEETING_REMINDER = 'meeting_reminder',
 }
 
 @Entity('notifications')
@@ -24,7 +31,7 @@ export class Notification {
   @Column({
     type: 'enum',
     enum: NotificationType,
-    default: NotificationType.MEETING_SCHEDULED
+    default: NotificationType.MEETING_SCHEDULED,
   })
   type: NotificationType;
 

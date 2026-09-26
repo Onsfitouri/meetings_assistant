@@ -1,7 +1,15 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { Exclude } from 'class-transformer';
 import { UserRole } from './role.enum';
-import { Department} from '../departments/department.entity';
+import { Department } from '../departments/department.entity';
 import { Team } from '../teams/team.entity';
 
 @Entity('users')
@@ -23,7 +31,7 @@ export class User {
   role: UserRole;
 
   @Column({ nullable: true })
-  jobTitle: string; 
+  jobTitle: string;
 
   @ManyToOne(() => Department, { eager: true })
   @JoinColumn()
@@ -40,7 +48,7 @@ export class User {
   @ManyToOne(() => User, { nullable: true })
   @JoinColumn({ name: 'updated_by' })
   updatedBy: User;
-  
+
   @Column({ nullable: true })
   googleId: string;
 
@@ -71,4 +79,3 @@ export class User {
   @UpdateDateColumn()
   updatedAt: Date;
 }
-

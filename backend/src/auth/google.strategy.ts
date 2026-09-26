@@ -36,7 +36,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     });
     // On passe le résultat (qui contient access_token) à Passport
     done(null, result);
-    
+
     const user = await this.authService.validateOAuthLogin({
       googleId,
       email: emails[0].value,

@@ -10,6 +10,8 @@ load_dotenv()
 redis_client = Redis(
     host=os.getenv('REDIS_HOST', 'localhost'),
     port=int(os.getenv('REDIS_PORT', '6379')),
+    socket_timeout=None,
+    socket_connect_timeout=5,
     decode_responses=True
 )
 

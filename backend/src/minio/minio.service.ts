@@ -51,9 +51,15 @@ export class MinioService {
   ): Promise<void> {
     const targetBucket = bucket || this.bucketName;
     await this.ensureBucket(targetBucket);
-    await this.minioClient.putObject(targetBucket, objectName, buffer, buffer.length, {
-      'Content-Type': mimeType,
-    });
+    await this.minioClient.putObject(
+      targetBucket,
+      objectName,
+      buffer,
+      buffer.length,
+      {
+        'Content-Type': mimeType,
+      },
+    );
   }
 
   /**

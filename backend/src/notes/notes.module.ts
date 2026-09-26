@@ -9,7 +9,10 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { MinioService } from '../minio/minio.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Note, Meeting, User]), NotificationsModule],
+  imports: [
+    TypeOrmModule.forFeature([Note, Meeting, User]),
+    NotificationsModule,
+  ],
   providers: [NotesService, MinioService],
   controllers: [NotesController],
   exports: [NotesService],

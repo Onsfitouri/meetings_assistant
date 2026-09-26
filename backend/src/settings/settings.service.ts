@@ -60,12 +60,16 @@ export class SettingsService {
   /**
    * Sauvegarde un dictionnaire de préférences pour un utilisateur en DB.
    */
-  async saveUserPrefs(userId: string, prefs: Record<string, any>): Promise<boolean> {
+  async saveUserPrefs(
+    userId: string,
+    prefs: Record<string, any>,
+  ): Promise<boolean> {
     const prefix = `user_${userId}_`;
     for (const [key, val] of Object.entries(prefs)) {
       if (val === undefined || val === null) continue;
       const fullKey = `${prefix}${key}`;
-      const strValue = typeof val === 'object' ? JSON.stringify(val) : String(val);
+      const strValue =
+        typeof val === 'object' ? JSON.stringify(val) : String(val);
       await this.update(fullKey, strValue);
     }
     return true;
@@ -85,9 +89,16 @@ export class SettingsService {
     teamName: string | null;
   }> {
     // 1. Calcul des durées et nombre de recordings
-    const recordings = await this.recordingRepo.find({ select: ['id', 'duration'] });
-    const totalDurationSeconds = recordings.reduce((acc, r) => acc + (r.duration || 0), 0);
-    const transcriptionHours = parseFloat((totalDurationSeconds / 3600).toFixed(2));
+    const recordings = await this.recordingRepo.find({
+      select: ['id', 'duration'],
+    });
+    const totalDurationSeconds = recordings.reduce(
+      (acc, r) => acc + (r.duration || 0),
+      0,
+    );
+    const transcriptionHours = parseFloat(
+      (totalDurationSeconds / 3600).toFixed(2),
+    );
     const transcriptionCount = recordings.length;
 
     // 2. Nombre total de réunions
@@ -98,7 +109,8 @@ export class SettingsService {
 
     // 4. Estimation de l'espace de stockage MinIO réel
     // Basé sur 1.2 MB par minute d'audio + métadonnées
-    const estimatedGb = (totalDurationSeconds * 0.00002) + (transcriptionCount * 0.01);
+    const estimatedGb =
+      totalDurationSeconds * 0.00002 + transcriptionCount * 0.01;
     const storageUsedGb = parseFloat(Math.max(estimatedGb, 0.15).toFixed(2));
 
     return {

@@ -23,5 +23,4 @@ import { SettingsModule } from '../settings/settings.module';
   providers: [RecordingsService, MinioService],
   exports: [RecordingsService],
 })
-export class RecordingsModule { }
-
+export class RecordingsModule {}

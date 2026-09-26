@@ -7,6 +7,7 @@ interface User {
   name: string;
   email: string;
   role: string;
+  team?: { id: string; name?: string };
 }
 
 interface AuthContextType {
@@ -52,12 +53,12 @@ function getCookie(name: string): string | undefined {
 /** Positionne un cookie secure */
 function setCookie(name: string, value: string, expDate: Date) {
   const expires = expDate.toUTCString();
-  document.cookie = `${name}=${value}; expires=${expires}; path=/; SameSite=Strict`;
+  document.cookie = `${name}=${value}; expires=${expires}; path=/; SameSite=Lax`;
 }
 
 /** Supprime un cookie */
 function deleteCookie(name: string) {
-  document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Strict`;
+  document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Lax`;
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────────

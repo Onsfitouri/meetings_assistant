@@ -28,12 +28,17 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Record<string,number>>({ users:0, teams:0, depts:0, meetings:0, settings:0, clients:0 });
 
   useEffect(() => {
-    api.get('/users').then(r => setStats(s => ({ ...s, users: r.data.length }))).catch(()=>{});
-    api.get('/departments').then(r => setStats(s => ({ ...s, depts: r.data.length }))).catch(()=>{});
-    api.get('/teams').then(r => setStats(s => ({ ...s, teams: r.data.length }))).catch(()=>{});
-    api.get('/meetings').then(r => setStats(s => ({ ...s, meetings: r.data.length }))).catch(()=>{});
-    api.get('/settings').then(r => setStats(s => ({ ...s, settings: r.data.length }))).catch(()=>{});
-    api.get('/clients').then(r => setStats(s => ({ ...s, clients: r.data.length }))).catch(()=>{});
+    // Les endpoints paginés retournent { data: [], total } — on extrait .data ou .total selon besoin
+    const arr = (r: { data: unknown }) => {
+      const d = r.data as { data?: unknown[]; total?: number } | unknown[];
+      return Array.isArray(d) ? d : ((d as { data?: unknown[] }).data ?? []);
+    };
+    api.get('/users?limit=1000').then(r   => setStats(s => ({ ...s, users:    arr(r).length }))).catch(()=>{});
+    api.get('/departments').then(r        => setStats(s => ({ ...s, depts:    arr(r).length }))).catch(()=>{});
+    api.get('/teams').then(r              => setStats(s => ({ ...s, teams:    arr(r).length }))).catch(()=>{});
+    api.get('/meetings?limit=1000').then(r=> setStats(s => ({ ...s, meetings: arr(r).length }))).catch(()=>{});
+    api.get('/settings').then(r           => setStats(s => ({ ...s, settings: arr(r).length }))).catch(()=>{});
+    api.get('/clients').then(r            => setStats(s => ({ ...s, clients:  arr(r).length }))).catch(()=>{});
   }, []);
 
   return (

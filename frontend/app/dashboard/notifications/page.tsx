@@ -241,8 +241,20 @@ export default function NotificationsPage() {
                 className="rounded-lg p-4 flex items-start gap-4 cursor-pointer transition-colors duration-200"
                 style={
                   notification.isRead
-                    ? { background: 'var(--bg-card)', border: '1px solid var(--border-color)' }
-                    : { background: 'var(--bg-card-deep)', border: '1px solid var(--border-color)', borderLeft: '4px solid var(--accent)' }
+                    ? {
+                        background: 'var(--bg-card)',
+                        borderTop: '1px solid var(--border-color)',
+                        borderRight: '1px solid var(--border-color)',
+                        borderBottom: '1px solid var(--border-color)',
+                        borderLeft: '1px solid var(--border-color)',
+                      }
+                    : {
+                        background: 'var(--bg-card-deep)',
+                        borderTop: '1px solid var(--border-color)',
+                        borderRight: '1px solid var(--border-color)',
+                        borderBottom: '1px solid var(--border-color)',
+                        borderLeft: '4px solid var(--accent)',
+                      }
                 }
               >
                 {/* Icon */}

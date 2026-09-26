@@ -13,4 +13,3 @@ import { ScoringController } from './scoring.controller';
   exports: [ScoringService],
 })
 export class ScoringModule {}
-

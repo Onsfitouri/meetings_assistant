@@ -40,6 +40,8 @@ load_dotenv()
 redis_client = Redis(
     host=os.getenv('REDIS_HOST', 'localhost'),
     port=int(os.getenv('REDIS_PORT', '6379')),
+    socket_timeout=None,
+    socket_connect_timeout=5,
     decode_responses=True
 )
 
@@ -56,8 +58,8 @@ configured_model = os.getenv('GROQ_JUDGE_MODEL')
 if configured_model:
     GROQ_JUDGE_MODEL_CANDIDATES.append(configured_model)
 for candidate in [
+    'qwen/qwen3.8-27b',
     'allam-2-7b',
-    'qwen/qwen3.6-27b',
     'openai/gpt-oss-20b',
     'openai/gpt-oss-120b'
 ]:
@@ -186,20 +188,22 @@ def type_token_ratio(text: str) -> float:
 # Les doubles accolades {{}} sont des accolades littérales dans le JSON exemple.
 
 TRANSCRIPTION_PROMPT = """
-Tu es un expert en évaluation de systèmes de transcription automatique (ASR) multilingues.
-Évalue la qualité de la transcription suivante sur plusieurs critères.
-La transcription peut être en français, arabe ou anglais — adapte ton évaluation à la langue détectée.
+Tu es un expert auditeur de la qualité des systèmes de transcription automatique (ASR).
+Évalue la qualité technique de la transcription suivante.
 
 TRANSCRIPTION :
 {transcription}
 
+RÈGLE POUR "explanation" :
+Ne résume pas le contenu de la réunion. Donne une JUSTIFICATION CRITIQUE de tes scores (ex: commente la fluidité, la clarté lexicale, les coupures éventuelles de phrases ou les fautes de reconnaissance vocale).
+
 Réponds UNIQUEMENT avec un objet JSON (scores de 0.0 à 1.0) :
-{{"fluency": <score>, "completeness": <score>, "coherence": <score>, "overall_quality": <score>, "explanation": "<explication courte en français>"}}
+{{"fluency": <score>, "completeness": <score>, "coherence": <score>, "overall_quality": <score>, "explanation": "<critique évaluative de la qualité de transcription>"}}
 """
 
 SUMMARY_PROMPT = """
-Tu es un expert en évaluation de systèmes de résumé automatique multilingues.
-Évalue le résumé produit par rapport à la transcription source.
+Tu es un expert auditeur évaluant la qualité d'un résumé automatique produit par une IA.
+Compare le résumé généré par rapport à la transcription source originale.
 
 TRANSCRIPTION (source) :
 {transcription}
@@ -210,16 +214,23 @@ RÉSUMÉ GÉNÉRÉ :
 POINTS CLÉS GÉNÉRÉS :
 {key_points}
 
-DÉCISIONS :
+DÉCISIONS GÉNÉRÉES :
 {decisions}
 
+RÈGLE STRICTE POUR "explanation" :
+Ne résume JAMAIS le contenu de la réunion.
+Donne uniquement une JUSTIFICATION CRITIQUE qui explique et motive tes notes :
+- Le résumé est-il fidèle à la transcription ou déforme-t-il les propos ?
+- Les décisions et points clés sont-ils bien extraits sans omission majeure ?
+- Y a-t-il des faits inventés ?
+
 Réponds UNIQUEMENT avec un objet JSON (scores de 0.0 à 1.0) :
-{{"faithfulness": <score>, "coherence": <score>, "coverage": <score>, "conciseness": <score>, "key_points_relevance": <score>, "explanation": "<explication courte en français>"}}
+{{"faithfulness": <score>, "coherence": <score>, "coverage": <score>, "conciseness": <score>, "key_points_relevance": <score>, "explanation": "<critique évaluative du résumé justifiant les notes>"}}
 """
 
 RAG_PROMPT = """
-Tu es un expert en évaluation de systèmes RAG (Retrieval-Augmented Generation) multilingues.
-Évalue la réponse générée par rapport à la question et au contexte récupéré.
+Tu es un expert auditeur évaluant un système de Question-Réponse RAG (Retrieval-Augmented Generation).
+Évalue la fidélité et la pertinence de la réponse générée par rapport à la question et aux sources documentaires extraites.
 
 QUESTION :
 {question}
@@ -230,10 +241,16 @@ CONTEXTE RÉCUPÉRÉ (sources) :
 RÉPONSE GÉNÉRÉE :
 {answer}
 
-Réponds UNIQUEMENT avec un objet JSON (scores de 0.0 à 1.0) :
-{{"context_relevance": <score>, "answer_faithfulness": <score>, "answer_relevance": <score>, "hallucination_risk": <score>, "explanation": "<explication courte en français>"}}
+RÈGLE STRICTE POUR "explanation" :
+Ne résume JAMAIS le sujet de la réunion.
+Donne uniquement une JUSTIFICATION CRITIQUE de ton évaluation :
+- La réponse répond-elle directement à la question posée ?
+- Est-elle strictement fondée sur les sources fournies ou y a-t-il risque d'hallucination (faits inventés) ?
 
-Note : hallucination_risk = probabilité que la réponse contienne des informations absentes du contexte.
+Réponds UNIQUEMENT avec un objet JSON (scores de 0.0 à 1.0) :
+{{"context_relevance": <score>, "answer_faithfulness": <score>, "answer_relevance": <score>, "hallucination_risk": <score>, "explanation": "<critique évaluative de la réponse RAG justifiant les notes>"}}
+
+Note : hallucination_risk = probabilité que la réponse contienne des informations absentes du contexte (0.0 = aucune hallucination, 1.0 = totalement inventé).
 """
 
 # ─── Scorers par catégorie ────────────────────────────────────────────────────
@@ -484,12 +501,26 @@ def process_scoring_job(job_data: dict):
     if scoring_type == 'transcription':
         scores_data['scores']['transcription'] = score_transcription(job_data)
         scores_data['scores']['diarization'] = score_diarization(job_data)
+        tr = scores_data['scores']['transcription']
+        di = scores_data['scores']['diarization']
+        print(f"[Scoring] 📊 Transcription Scores: Overall Quality={tr.get('llm_overall_quality')}, Fluency={tr.get('llm_fluency')}, TTR={tr.get('ttr')}, Speakers={di.get('speakers_count')}")
 
     elif scoring_type == 'summary':
         scores_data['scores']['summary'] = score_summary(job_data)
+        su = scores_data['scores']['summary']
+        print(f"[Scoring] 📊 Summary Scores: Faithfulness={su.get('llm_faithfulness')}, Coherence={su.get('llm_coherence')}, ROUGE-L={su.get('rougeL_f')}, SemanticSim={su.get('semantic_similarity')}")
 
     elif scoring_type == 'rag':
         scores_data['scores']['rag'] = score_rag(job_data)
+        ra = scores_data['scores']['rag']
+        print(f"[Scoring] 📊 RAG Scores:")
+        print(f"          - Context Relevance: {ra.get('context_relevance')}")
+        print(f"          - Faithfulness:      {ra.get('llm_answer_faithfulness')}")
+        print(f"          - Answer Relevance:  {ra.get('llm_answer_relevance')}")
+        print(f"          - Hallucination:     {ra.get('llm_hallucination_risk')}")
+        print(f"          - Latency:           {ra.get('latency_ms')} ms")
+        if ra.get('llm_explanation'):
+            print(f"          - Explanation:       {ra.get('llm_explanation')}")
 
     scores_data['computationDurationMs'] = round((time.time() - start) * 1000)
 

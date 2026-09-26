@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Note, NoteFile } from './note.entity';
@@ -37,7 +43,8 @@ export class NotesService {
   }
 
   async getNotesForUser(user: User): Promise<Note[]> {
-    const query = this.noteRepository.createQueryBuilder('note')
+    const query = this.noteRepository
+      .createQueryBuilder('note')
       .leftJoinAndSelect('note.meeting', 'meeting')
       .leftJoinAndSelect('note.user', 'user')
       .orderBy('note.updatedAt', 'DESC');
@@ -73,7 +80,10 @@ export class NotesService {
   /**
    * Sauvegarde un fichier uploadé
    */
-  private async saveFile(file: UploadedFileLike, meetingId: string): Promise<NoteFile> {
+  private async saveFile(
+    file: UploadedFileLike,
+    meetingId: string,
+  ): Promise<NoteFile> {
     const fileId = uuidv4();
     const ext = path.extname(file.originalname);
     const filename = `${fileId}${ext}`;
@@ -106,7 +116,9 @@ export class NotesService {
   ): Promise<Note> {
     const trimmedContent = content?.trim();
     if (!trimmedContent && (!files || files.length === 0)) {
-      throw new BadRequestException('Le contenu de la note ou au moins un fichier est requis');
+      throw new BadRequestException(
+        'Le contenu de la note ou au moins un fichier est requis',
+      );
     }
 
     const meeting = await this.meetingRepository.findOne({
@@ -160,7 +172,9 @@ export class NotesService {
           link: `/meeting/${meeting.id}`,
         });
       } catch (error) {
-        this.logger.error(`Failed to create note_shared notification for user ${userId}: ${error.message}`);
+        this.logger.error(
+          `Failed to create note_shared notification for user ${userId}: ${error.message}`,
+        );
       }
     }
 
@@ -185,7 +199,9 @@ export class NotesService {
     }
 
     if (note.user.id !== user.id && user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Vous n’êtes pas autorisé à modifier cette note');
+      throw new ForbiddenException(
+        'Vous n’êtes pas autorisé à modifier cette note',
+      );
     }
 
     const newFiles: NoteFile[] = [];
@@ -200,7 +216,9 @@ export class NotesService {
     const updatedFiles = [...existingFiles, ...newFiles];
 
     if (!trimmedContent && updatedFiles.length === 0) {
-      throw new BadRequestException('Le contenu de la note ou au moins un fichier est requis');
+      throw new BadRequestException(
+        'Le contenu de la note ou au moins un fichier est requis',
+      );
     }
 
     note.content = trimmedContent || '';
@@ -209,7 +227,11 @@ export class NotesService {
     return this.noteRepository.save(note);
   }
 
-  async deleteNote(id: string, user: User, fileId?: string): Promise<Note | void> {
+  async deleteNote(
+    id: string,
+    user: User,
+    fileId?: string,
+  ): Promise<Note | void> {
     const note = await this.noteRepository.findOne({
       where: { id },
       relations: ['user'],
@@ -220,7 +242,9 @@ export class NotesService {
     }
 
     if (note.user.id !== user.id && user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Vous n’êtes pas autorisé à supprimer cette note');
+      throw new ForbiddenException(
+        'Vous n’êtes pas autorisé à supprimer cette note',
+      );
     }
 
     if (fileId) {
@@ -237,7 +261,9 @@ export class NotesService {
           fs.unlinkSync(filePath);
         }
       } catch (error) {
-        this.logger.error(`Failed to delete physical file ${filePath}: ${error.message}`);
+        this.logger.error(
+          `Failed to delete physical file ${filePath}: ${error.message}`,
+        );
       }
 
       note.files = files.filter((f) => f.id !== fileId);
@@ -251,7 +277,9 @@ export class NotesService {
             fs.unlinkSync(filePath);
           }
         } catch (error) {
-          this.logger.error(`Failed to delete physical file ${filePath} on note deletion: ${error.message}`);
+          this.logger.error(
+            `Failed to delete physical file ${filePath} on note deletion: ${error.message}`,
+          );
         }
       }
 
@@ -262,8 +290,11 @@ export class NotesService {
   private userCanAccessMeeting(meeting: Meeting, user: User): boolean {
     const isAdmin = user.role === UserRole.ADMIN;
     const isOrganizer = meeting.organizer?.id === user.id;
-    const isTeamMember = meeting.team?.id && user.team?.id && meeting.team.id === user.team.id;
-    const isParticipant = meeting.participants?.some(participant => participant.id === user.id);
+    const isTeamMember =
+      meeting.team?.id && user.team?.id && meeting.team.id === user.team.id;
+    const isParticipant = meeting.participants?.some(
+      (participant) => participant.id === user.id,
+    );
 
     return isAdmin || isOrganizer || isTeamMember || isParticipant;
   }

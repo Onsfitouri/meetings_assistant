@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Req, UseGuards, UseInterceptors, UploadedFiles } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Req,
+  UseGuards,
+  UseInterceptors,
+  UploadedFiles,
+} from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { NotesService } from './notes.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -19,7 +31,7 @@ interface RequestWithUser extends Request {
 @Controller('notes')
 @UseGuards(JwtAuthGuard)
 export class NotesController {
-  constructor(private readonly notesService: NotesService) { }
+  constructor(private readonly notesService: NotesService) {}
 
   @Get()
   getMyNotes(@Req() req: RequestWithUser) {
@@ -27,7 +39,10 @@ export class NotesController {
   }
 
   @Get('meeting/:meetingId')
-  getMeetingNotes(@Param('meetingId') meetingId: string, @Req() req: RequestWithUser) {
+  getMeetingNotes(
+    @Param('meetingId') meetingId: string,
+    @Req() req: RequestWithUser,
+  ) {
     return this.notesService.getMeetingNotes(meetingId, req.user);
   }
 

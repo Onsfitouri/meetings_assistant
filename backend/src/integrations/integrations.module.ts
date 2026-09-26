@@ -17,7 +17,7 @@ import { User } from '../users/user.entity';
     TypeOrmModule.forFeature([Integration, Meeting, User]),
     MeetingsModule,
     RecordingsModule,
-    UsersModule
+    UsersModule,
   ],
   controllers: [IntegrationsController, ZoomController],
   providers: [IntegrationsService, ZoomService, ZoomCalendarService],

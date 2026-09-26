@@ -44,8 +44,8 @@ const mockActivityLogsService = {
 describe('Meetings & Auth API (pg-mem In-Memory Database Integration)', () => {
   let app: INestApplication;
   let userToken: string;
-  let userEmail = 'pfe_user@meetmind.io';
-  let userPassword = 'SecurePassword123!';
+  const userEmail = 'pfe_user@meetmind.io';
+  const userPassword = 'SecurePassword123!';
 
   beforeAll(async () => {
     // 1. Initialiser pg-mem et créer un DataSource TypeORM 0.3
@@ -73,7 +73,17 @@ describe('Meetings & Auth API (pg-mem In-Memory Database Integration)', () => {
 
     const dataSource: DataSource = await db.adapters.createTypeormDataSource({
       type: 'postgres',
-      entities: [User, Meeting, Recording, TranscriptSegment, Tag, Department, Team, Client, ActivityLog],
+      entities: [
+        User,
+        Meeting,
+        Recording,
+        TranscriptSegment,
+        Tag,
+        Department,
+        Team,
+        Client,
+        ActivityLog,
+      ],
       synchronize: true,
     });
     await dataSource.initialize();
@@ -100,7 +110,9 @@ describe('Meetings & Auth API (pg-mem In-Memory Database Integration)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
     await app.init();
   }, 30000);
 
@@ -150,7 +162,7 @@ describe('Meetings & Auth API (pg-mem In-Memory Database Integration)', () => {
       .set('Authorization', `Bearer ${userToken}`)
       .send({
         title: 'Réunion PFE Présentation',
-        description: 'Test d\'intégration backend',
+        description: "Test d'intégration backend",
       })
       .expect(201);
 
@@ -178,8 +190,6 @@ describe('Meetings & Auth API (pg-mem In-Memory Database Integration)', () => {
   // ── 5. Access control check ────────────────────────────────────────────────
 
   it('5. GET /meetings - should return 401 Unauthorized without JWT Bearer', async () => {
-    await request(app.getHttpServer())
-      .get('/meetings')
-      .expect(401);
+    await request(app.getHttpServer()).get('/meetings').expect(401);
   });
 });

@@ -1,5 +1,13 @@
 import {
-  Controller, Get, Post, Patch, Param, Req, UseGuards, Sse, Res,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  Req,
+  UseGuards,
+  Sse,
+  Res,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { NotificationsService } from './notifications.service';

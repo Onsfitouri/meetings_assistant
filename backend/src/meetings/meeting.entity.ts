@@ -1,15 +1,26 @@
 // src/meetings/meeting.entity.ts
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, OneToOne, JoinColumn, ManyToMany, JoinTable } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  OneToOne,
+  JoinColumn,
+  ManyToMany,
+  JoinTable,
+} from 'typeorm';
 import { Team } from '../teams/team.entity';
 import { User } from '../users/user.entity';
 import { Recording } from '../recordings/recording.entity';
 import { Tag } from '../tags/tag.entity';
 
 export enum MeetingStatus {
-  SCHEDULED = 'scheduled',   // Planifiée
+  SCHEDULED = 'scheduled', // Planifiée
   IN_PROGRESS = 'in_progress', // En cours
-  PROCESSED = 'processed',   // Terminée et analyse IA disponible
-  CANCELLED = 'cancelled'    // Annulée
+  PROCESSED = 'processed', // Terminée et analyse IA disponible
+  CANCELLED = 'cancelled', // Annulée
 }
 
 export enum PlatformType {
@@ -17,7 +28,7 @@ export enum PlatformType {
   TEAMS = 'teams',
   ZOOM = 'zoom',
   GOOGLE_MEET = 'google_meet',
-  OTHER = 'other'
+  OTHER = 'other',
 }
 
 @Entity('meetings')
@@ -46,22 +57,25 @@ export class Meeting {
   @JoinTable({
     name: 'meeting_participants',
     joinColumn: { name: 'meeting_id', referencedColumnName: 'id' },
-    inverseJoinColumn: { name: 'user_id', referencedColumnName: 'id' }
+    inverseJoinColumn: { name: 'user_id', referencedColumnName: 'id' },
   })
   participants: User[];
 
   // Tags associés à la réunion
-  @ManyToMany(() => Tag, tag => tag.meetings, { eager: true })
+  @ManyToMany(() => Tag, (tag) => tag.meetings, { eager: true })
   @JoinTable({
     name: 'meeting_tags',
     joinColumn: { name: 'meeting_id', referencedColumnName: 'id' },
-    inverseJoinColumn: { name: 'tag_id', referencedColumnName: 'id' }
+    inverseJoinColumn: { name: 'tag_id', referencedColumnName: 'id' },
   })
   tags: Tag[];
 
   // Lien vers l'enregistrement (1 Meeting = 1 Recording Jitsi)
   // Nullable car la réunion peut être créée avant que l'enregistrement ne soit prêt
-  @OneToOne(() => Recording, (recording) => recording.meeting, { nullable: true, eager: true })
+  @OneToOne(() => Recording, (recording) => recording.meeting, {
+    nullable: true,
+    eager: true,
+  })
   recording: Recording;
 
   @Column({ default: false })
@@ -70,7 +84,11 @@ export class Meeting {
   @Column({ type: 'text', nullable: true })
   chatHistory: string;
 
-  @Column({ type: 'enum', enum: MeetingStatus, default: MeetingStatus.SCHEDULED })
+  @Column({
+    type: 'enum',
+    enum: MeetingStatus,
+    default: MeetingStatus.SCHEDULED,
+  })
   status: MeetingStatus;
 
   @Column({ nullable: true })
@@ -78,7 +96,7 @@ export class Meeting {
 
   @Column({ type: 'enum', enum: PlatformType, default: PlatformType.JITSI })
   platform: PlatformType;
-  
+
   @Column({ nullable: true })
   jitsiRoomName: string;
 
@@ -99,9 +117,9 @@ export class Meeting {
   @JoinColumn({ name: 'updated_by' })
   updatedBy: User;
 
-  @Column({nullable: true})
+  @Column({ nullable: true })
   startTime: Date;
-  @Column({nullable: true})
+  @Column({ nullable: true })
   endTime: Date;
 
   @Column({ nullable: true })

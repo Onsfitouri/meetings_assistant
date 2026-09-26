@@ -21,11 +21,15 @@ export class TeamsService {
     private clientRepository: Repository<Client>,
   ) {}
 
-  async create(name: string, departmentId: string, clientId?: string): Promise<Team> {
+  async create(
+    name: string,
+    departmentId: string,
+    clientId?: string,
+  ): Promise<Team> {
     const team = this.teamRepository.create({
       name,
       department: { id: departmentId },
-      client: clientId ? { id: clientId } : undefined
+      client: clientId ? { id: clientId } : undefined,
     });
     return this.teamRepository.save(team);
   }
@@ -70,10 +74,11 @@ export class TeamsService {
     const team = await this.findOne(user.team.id);
 
     // Trouver le team lead
-    const teamLead = team.members?.find(m => m.role === UserRole.TEAM_LEAD) || null;
+    const teamLead =
+      team.members?.find((m) => m.role === UserRole.TEAM_LEAD) || null;
 
     // Membres nettoyés (sans mot de passe)
-    const members = (team.members || []).map(m => ({
+    const members = (team.members || []).map((m) => ({
       id: m.id,
       name: m.name,
       email: m.email,
@@ -92,14 +97,16 @@ export class TeamsService {
       },
       department: team.department,
       client: team.client,
-      teamLead: teamLead ? {
-        id: teamLead.id,
-        name: teamLead.name,
-        email: teamLead.email,
-        avatar: teamLead.avatar,
-        jobTitle: teamLead.jobTitle,
-        role: teamLead.role,
-      } : null,
+      teamLead: teamLead
+        ? {
+            id: teamLead.id,
+            name: teamLead.name,
+            email: teamLead.email,
+            avatar: teamLead.avatar,
+            jobTitle: teamLead.jobTitle,
+            role: teamLead.role,
+          }
+        : null,
       hrContacts,
       members,
     };
@@ -107,12 +114,12 @@ export class TeamsService {
 
   async update(id: string, attrs: any): Promise<Team> {
     const team = await this.findOne(id);
-    
+
     if (attrs.departmentId) {
       team.department = { id: attrs.departmentId } as any;
       delete attrs.departmentId;
     }
-    
+
     if (attrs.clientId) {
       team.client = { id: attrs.clientId } as any;
       delete attrs.clientId;
@@ -133,9 +140,13 @@ export class TeamsService {
     const deptMap = new Map<string, Department>();
 
     for (const dName of deptNames) {
-      let dept = await this.departmentRepository.findOne({ where: { name: dName } });
+      let dept = await this.departmentRepository.findOne({
+        where: { name: dName },
+      });
       if (!dept) {
-        dept = await this.departmentRepository.save(this.departmentRepository.create({ name: dName }));
+        dept = await this.departmentRepository.save(
+          this.departmentRepository.create({ name: dName }),
+        );
       }
       deptMap.set(dName, dept);
     }
@@ -145,38 +156,54 @@ export class TeamsService {
     const clientMap = new Map<string, Client>();
 
     for (const cName of clientNames) {
-      let client = await this.clientRepository.findOne({ where: { name: cName } });
+      let client = await this.clientRepository.findOne({
+        where: { name: cName },
+      });
       if (!client) {
-        client = await this.clientRepository.save(this.clientRepository.create({ name: cName }));
+        client = await this.clientRepository.save(
+          this.clientRepository.create({ name: cName }),
+        );
       }
       clientMap.set(cName, client);
     }
 
     // 3. Déclarer les Équipes SSII
     const teamConfigs = [
-      { name: 'Équipe Recrutement & Talents', dept: 'Ressources Humaines', client: null },
+      {
+        name: 'Équipe Recrutement & Talents',
+        dept: 'Ressources Humaines',
+        client: null,
+      },
       { name: 'Équipe Client BNP', dept: 'Technique', client: 'BNP Paribas' },
       { name: 'Équipe Sécurité', dept: 'Technique', client: null },
-      { name: 'Équipe AI Lab', dept: 'Innovation Center', client: 'Société Générale' },
+      {
+        name: 'Équipe AI Lab',
+        dept: 'Innovation Center',
+        client: 'Société Générale',
+      },
       { name: 'Équipe R&D Interne', dept: 'Innovation Center', client: null },
     ];
 
     const teamMap = new Map<string, Team>();
 
     for (const tConfig of teamConfigs) {
-      let team = await this.teamRepository.findOne({ where: { name: tConfig.name } });
+      let team = await this.teamRepository.findOne({
+        where: { name: tConfig.name },
+      });
       const dept = deptMap.get(tConfig.dept)!;
       const client = tConfig.client ? clientMap.get(tConfig.client) : undefined;
 
       if (!team) {
-        team = await this.teamRepository.save(this.teamRepository.create({
-          name: tConfig.name,
-          department: dept,
-          client: client,
-        }));
+        team = await this.teamRepository.save(
+          this.teamRepository.create({
+            name: tConfig.name,
+            department: dept,
+            client: client,
+          }),
+        );
       } else {
         team.department = dept;
-        team.client = client || null as any;
+        team.client = client || (null as any);
         team = await this.teamRepository.save(team);
       }
       teamMap.set(tConfig.name, team);
@@ -277,7 +304,9 @@ export class TeamsService {
     let updatedCount = 0;
 
     for (const uConfig of userConfigs) {
-      let user = await this.userRepository.findOne({ where: { email: uConfig.email } });
+      let user = await this.userRepository.findOne({
+        where: { email: uConfig.email },
+      });
       const dept = deptMap.get(uConfig.dept)!;
       const team = uConfig.team ? teamMap.get(uConfig.team) : null;
 
@@ -298,7 +327,7 @@ export class TeamsService {
         user.role = uConfig.role;
         user.jobTitle = uConfig.jobTitle;
         user.department = dept;
-        user.team = team || null as any;
+        user.team = team || (null as any);
         user.isActive = true;
         await this.userRepository.save(user);
         updatedCount++;
@@ -312,4 +341,4 @@ export class TeamsService {
       teams: Array.from(teamMap.keys()),
     };
   }
-}
+}

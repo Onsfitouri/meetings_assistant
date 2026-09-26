@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToMany } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToMany,
+} from 'typeorm';
 import { Meeting } from '../meetings/meeting.entity';
 
 @Entity('tags')
@@ -12,7 +19,7 @@ export class Tag {
   @Column({ default: '#8b47ca' }) // Couleur par défaut (gris clair)
   color: string;
 
-  @ManyToMany(() => Meeting, meeting => meeting.tags)
+  @ManyToMany(() => Meeting, (meeting) => meeting.tags)
   meetings: Meeting[];
 
   @CreateDateColumn()

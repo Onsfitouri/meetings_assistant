@@ -14,8 +14,14 @@ describe('SettingsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SettingsService,
-        { provide: getRepositoryToken(Setting), useValue: { find: jest.fn(), findOne: jest.fn(), save: jest.fn() } },
-        { provide: getRepositoryToken(Recording), useValue: { find: jest.fn() } },
+        {
+          provide: getRepositoryToken(Setting),
+          useValue: { find: jest.fn(), findOne: jest.fn(), save: jest.fn() },
+        },
+        {
+          provide: getRepositoryToken(Recording),
+          useValue: { find: jest.fn() },
+        },
         { provide: getRepositoryToken(AiScore), useValue: { find: jest.fn() } },
         { provide: getRepositoryToken(Meeting), useValue: { find: jest.fn() } },
         { provide: getRepositoryToken(User), useValue: { find: jest.fn() } },

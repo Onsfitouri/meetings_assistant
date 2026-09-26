@@ -20,7 +20,10 @@ export class MailerService {
   }
 
   async sendMeetingInvitation(user: User, meeting: Meeting) {
-    const frontendUrl = this.configService.get('FRONTEND_URL', 'http://localhost:3001');
+    const frontendUrl = this.configService.get(
+      'FRONTEND_URL',
+      'http://localhost:3001',
+    );
     const meetingLink = `${frontendUrl}/meeting/${meeting.id}`;
 
     const html = `
@@ -36,20 +39,20 @@ export class MailerService {
           <div style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
              <p style="margin: 0; font-size: 14px; color: #1e293b;">
                 <strong>Date :</strong> ${
-                  meeting.startTime 
+                  meeting.startTime
                     ? new Date(meeting.startTime).toLocaleString('fr-FR', {
                         day: 'numeric',
                         month: 'long',
                         year: 'numeric',
                         hour: '2-digit',
-                        minute: '2-digit'
-                      }) 
+                        minute: '2-digit',
+                      })
                     : new Date(meeting.createdAt).toLocaleString('fr-FR', {
                         day: 'numeric',
                         month: 'long',
                         year: 'numeric',
                         hour: '2-digit',
-                        minute: '2-digit'
+                        minute: '2-digit',
                       })
                 }<br>
                 <strong>Plateforme :</strong> ${meeting.platform.toUpperCase()}
@@ -71,19 +74,27 @@ export class MailerService {
 
     try {
       await this.transporter.sendMail({
-        from: this.configService.get('MAIL_FROM', '"OnsFitouri" <fitourions@gmail.com>'),
+        from: this.configService.get(
+          'MAIL_FROM',
+          '"OnsFitouri" <fitourions@gmail.com>',
+        ),
         to: user.email,
         subject: `Invitation : ${meeting.title}`,
         html,
       });
       this.logger.log(`Meeting invitation sent to ${user.email}`);
     } catch (error) {
-      this.logger.error(`Failed to send meeting invitation to ${user.email}: ${error.message}`);
+      this.logger.error(
+        `Failed to send meeting invitation to ${user.email}: ${error.message}`,
+      );
     }
   }
 
   async sendInvitationEmail(user: User, token: string) {
-    const frontendUrl = this.configService.get('FRONTEND_URL', 'http://localhost:3001');
+    const frontendUrl = this.configService.get(
+      'FRONTEND_URL',
+      'http://localhost:3001',
+    );
     const setupLink = `${frontendUrl}/setup-account?token=${token}`;
 
     const html = `
@@ -131,19 +142,27 @@ export class MailerService {
 
     try {
       await this.transporter.sendMail({
-        from: this.configService.get('MAIL_FROM', '"OnsFitouri" <fitourions@gmail.com>'),
+        from: this.configService.get(
+          'MAIL_FROM',
+          '"OnsFitouri" <fitourions@gmail.com>',
+        ),
         to: user.email,
         subject: 'Bienvenue sur MeetMind - Configurez votre compte',
         html,
       });
       this.logger.log(`Invitation email sent to ${user.email}`);
     } catch (error) {
-      this.logger.error(`Failed to send email to ${user.email}: ${error.message}`);
+      this.logger.error(
+        `Failed to send email to ${user.email}: ${error.message}`,
+      );
     }
   }
 
   async sendMeetingReminder(user: User, meeting: Meeting) {
-    const frontendUrl = this.configService.get('FRONTEND_URL', 'http://localhost:3001');
+    const frontendUrl = this.configService.get(
+      'FRONTEND_URL',
+      'http://localhost:3001',
+    );
     const meetingLink = `${frontendUrl}/meeting/${meeting.id}`;
 
     const html = `
@@ -160,14 +179,14 @@ export class MailerService {
           <div style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
              <p style="margin: 0; font-size: 14px; color: #1e293b;">
                 <strong>Date & Heure :</strong> ${
-                  meeting.startTime 
+                  meeting.startTime
                     ? new Date(meeting.startTime).toLocaleString('fr-FR', {
                         day: 'numeric',
                         month: 'long',
                         year: 'numeric',
                         hour: '2-digit',
-                        minute: '2-digit'
-                      }) 
+                        minute: '2-digit',
+                      })
                     : 'Non spécifiée'
                 }<br>
                 <strong>Plateforme :</strong> ${meeting.platform.toUpperCase()}
@@ -189,14 +208,19 @@ export class MailerService {
 
     try {
       await this.transporter.sendMail({
-        from: this.configService.get('MAIL_FROM', '"OnsFitouri" <fitourions@gmail.com>'),
+        from: this.configService.get(
+          'MAIL_FROM',
+          '"OnsFitouri" <fitourions@gmail.com>',
+        ),
         to: user.email,
         subject: `Rappel : ${meeting.title} commence dans 30 minutes`,
         html,
       });
       this.logger.log(`Meeting reminder sent to ${user.email}`);
     } catch (error) {
-      this.logger.error(`Failed to send meeting reminder to ${user.email}: ${error.message}`);
+      this.logger.error(
+        `Failed to send meeting reminder to ${user.email}: ${error.message}`,
+      );
     }
   }
 }

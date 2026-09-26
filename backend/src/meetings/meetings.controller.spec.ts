@@ -38,7 +38,11 @@ describe('MeetingsController', () => {
         {
           provide: ConfigService,
           useValue: {
-            get: jest.fn().mockImplementation((key, defaultVal) => defaultVal || 'localhost'),
+            get: jest
+              .fn()
+              .mockImplementation(
+                (key, defaultVal) => defaultVal || 'localhost',
+              ),
           },
         },
       ],

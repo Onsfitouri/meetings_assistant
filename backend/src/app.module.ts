@@ -37,12 +37,12 @@ import { ScoringModule } from './scoring/scoring.module';
     // ── Rate Limiting : protection globale contre les abus
     ThrottlerModule.forRoot([
       {
-        name: 'short',   // Anti-brute-force : 10 req / 10s
+        name: 'short', // Anti-brute-force : 10 req / 10s
         ttl: 10000,
         limit: 10,
       },
       {
-        name: 'medium',  // Usage normal : 100 req / 1 min
+        name: 'medium', // Usage normal : 100 req / 1 min
         ttl: 60000,
         limit: 100,
       },
@@ -103,4 +103,4 @@ import { ScoringModule } from './scoring/scoring.module';
     },
   ],
 })
-export class AppModule { }
+export class AppModule {}

@@ -182,7 +182,7 @@ export default function NotesPage() {
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Rechercher une note ou une réunion..."
               style={{
-                background: '#0f172a',
+                background: '#e1e6f0',
                 border: '1px solid #1e3a5f',
                 color: '#f1f5f9',
               }}
@@ -397,7 +397,7 @@ export default function NotesPage() {
                                     </div>
                                   </div>
                                   <a
-                                    href={`http://localhost:3000/files/notes/${file.filename}`}
+                                    href={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/files/notes/${file.filename}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="p-1.5 rounded-lg transition"

@@ -11,12 +11,12 @@ export default function Home() {
   useEffect(() => {
     if (!isLoading) {
       if (user) {
-        router.push('/dashboard');
+        window.location.href = '/dashboard';
       } else {
-        router.push('/login');
+        window.location.href = '/login';
       }
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading]);
 
   return (
     <main className="flex min-h-screen items-center justify-center">

@@ -2,9 +2,9 @@ import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, RedisClientType } from 'redis';
 
-const MAX_ATTEMPTS = 5;           // tentatives max
-const WINDOW_SECONDS = 15 * 60;  // fenêtre de 15 minutes
-const BLOCK_SECONDS  = 15 * 60;  // durée de blocage = 15 minutes
+const MAX_ATTEMPTS = 5; // tentatives max
+const WINDOW_SECONDS = 15 * 60; // fenêtre de 15 minutes
+const BLOCK_SECONDS = 15 * 60; // durée de blocage = 15 minutes
 
 export interface BruteForceResult {
   blocked: boolean;
@@ -22,7 +22,7 @@ export class BruteForceService implements OnModuleInit, OnModuleDestroy {
         host: this.configService.get<string>('REDIS_HOST', 'localhost'),
         port: this.configService.get<number>('REDIS_PORT', 6379),
       },
-    }) as RedisClientType;
+    });
 
     this.client.on('error', (err) =>
       console.error('[BruteForce] Redis error:', err),
@@ -79,7 +79,11 @@ export class BruteForceService implements OnModuleInit, OnModuleDestroy {
       // Poser un verrou de blocage
       await this.client.set(this.blockKey(ip), '1', { EX: BLOCK_SECONDS });
       await this.client.del(attemptsKey);
-      return { blocked: true, attemptsLeft: 0, retryAfterSeconds: BLOCK_SECONDS };
+      return {
+        blocked: true,
+        attemptsLeft: 0,
+        retryAfterSeconds: BLOCK_SECONDS,
+      };
     }
 
     return { blocked: false, attemptsLeft: MAX_ATTEMPTS - newCount };

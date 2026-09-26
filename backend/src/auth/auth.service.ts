@@ -1,10 +1,19 @@
-import { Injectable, UnauthorizedException, NotFoundException, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  NotFoundException,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../users/role.enum';
 import { ActivityLogsService } from '../activity-logs/activity-logs.service';
-import { ActivityCategory, ActivityStatus } from '../activity-logs/activity-log.entity';
+import {
+  ActivityCategory,
+  ActivityStatus,
+} from '../activity-logs/activity-log.entity';
 import { BruteForceService } from './brute-force.service';
 
 @Injectable()
@@ -14,7 +23,7 @@ export class AuthService {
     private jwtService: JwtService,
     private activityLogsService: ActivityLogsService,
     private bruteForceService: BruteForceService,
-  ) { }
+  ) {}
 
   async register(data: {
     name: string;
@@ -26,7 +35,12 @@ export class AuthService {
     return this.generateToken(user);
   }
 
-  async login(email: string, password: string, ipAddress?: string, userAgent?: string) {
+  async login(
+    email: string,
+    password: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
     const ip = ipAddress || 'unknown';
 
     // 1. Vérifier si l'IP est bloquée (brute-force)
@@ -43,7 +57,8 @@ export class AuthService {
       });
       throw new HttpException(
         {
-          message: 'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.',
+          message:
+            'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.',
           retryAfterSeconds: check.retryAfterSeconds,
           blocked: true,
         },
@@ -118,7 +133,7 @@ export class AuthService {
     };
   }
 
-async validateOAuthLogin(profile: any): Promise<any> {
+  async validateOAuthLogin(profile: any): Promise<any> {
     const { googleId, email, firstName, lastName, picture } = profile;
 
     // 1. Chercher par Google ID
@@ -148,13 +163,18 @@ async validateOAuthLogin(profile: any): Promise<any> {
 
     return this.generateToken(newUser);
   }
-    async changePassword(userId: string, oldPassword: string, newPassword: string) {
+  async changePassword(
+    userId: string,
+    oldPassword: string,
+    newPassword: string,
+  ) {
     const user = await this.usersService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
     // Vérifier l'ancien mot de passe
     const valid = await this.usersService.validatePassword(user, oldPassword);
-    if (!valid) throw new UnauthorizedException('Ancien mot de passe incorrect');
+    if (!valid)
+      throw new UnauthorizedException('Ancien mot de passe incorrect');
 
     // Hasher et sauvegarder le nouveau
     const hashed = await bcrypt.hash(newPassword, 10);
@@ -164,18 +184,23 @@ async validateOAuthLogin(profile: any): Promise<any> {
 
   async saveOutlookTokens(userId: string, code: string): Promise<void> {
     try {
-      const redirectUri = process.env.MICROSOFT_CALLBACK_URL || 'http://localhost:3000/auth/microsoft-calendar/callback';
-      const response = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: process.env.MICROSOFT_CLIENT_ID || '',
-          client_secret: process.env.MICROSOFT_CLIENT_SECRET || '',
-          code,
-          redirect_uri: redirectUri,
-          grant_type: 'authorization_code',
-        }),
-      });
+      const redirectUri =
+        process.env.MICROSOFT_CALLBACK_URL ||
+        'http://localhost:3000/auth/microsoft-calendar/callback';
+      const response = await fetch(
+        'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: process.env.MICROSOFT_CLIENT_ID || '',
+            client_secret: process.env.MICROSOFT_CLIENT_SECRET || '',
+            code,
+            redirect_uri: redirectUri,
+            grant_type: 'authorization_code',
+          }),
+        },
+      );
 
       const data: any = await response.json();
       if (data.access_token) {

@@ -25,7 +25,12 @@ export class NotificationsService {
   // ── Création ─────────────────────────────────────────────────────────────────
   async create(
     userId: string,
-    data: { title: string; message: string; type: NotificationType; link?: string },
+    data: {
+      title: string;
+      message: string;
+      type: NotificationType;
+      link?: string;
+    },
   ): Promise<Notification> {
     const notification = this.notificationRepository.create({
       ...data,
@@ -49,8 +54,8 @@ export class NotificationsService {
     return this.notificationSubject.pipe(
       filter((event) => event.userId === userId),
       map((event) => ({
-        data: event.notification,   // envoyé comme "data: {...}\n\n" SSE
-        type: 'notification',       // champ "event:" SSE
+        data: event.notification, // envoyé comme "data: {...}\n\n" SSE
+        type: 'notification', // champ "event:" SSE
       })),
     );
   }

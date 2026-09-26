@@ -121,7 +121,9 @@ export class MeetingsSchedulerService {
         }
       }
 
-      this.logger.log('✅ [SCHEDULER] Meeting reminder job completed successfully.');
+      this.logger.log(
+        '✅ [SCHEDULER] Meeting reminder job completed successfully.',
+      );
     } catch (error) {
       this.logger.error(
         `❌ [SCHEDULER] Meeting reminder job failed: ${error.message}`,

@@ -34,7 +34,45 @@ function isTokenExpired(token: string): boolean {
   return payload.exp < Math.floor(Date.now() / 1000) + 30;
 }
 
-export function middleware(request: NextRequest) {
+function getPublicUrl(request: NextRequest, targetPath: string): URL {
+  // 1. Si NEXT_PUBLIC_FRONTEND_URL est configuré (ex: tunnel Cloudflare)
+  const envFrontend = process.env.NEXT_PUBLIC_FRONTEND_URL;
+  if (envFrontend && !envFrontend.includes('localhost') && !envFrontend.includes('127.0.0.1') && !envFrontend.includes('172.')) {
+    return new URL(targetPath, envFrontend);
+  }
+
+  // 2. Extraire depuis Referer / Origin envoyés par le navigateur du client
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try {
+      const refUrl = new URL(referer);
+      if (!refUrl.hostname.includes('localhost') && !refUrl.hostname.includes('127.0.0.1') && !refUrl.hostname.startsWith('172.')) {
+        return new URL(targetPath, refUrl.origin);
+      }
+    } catch {}
+  }
+
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      const origUrl = new URL(origin);
+      if (!origUrl.hostname.includes('localhost') && !origUrl.hostname.includes('127.0.0.1') && !origUrl.hostname.startsWith('172.')) {
+        return new URL(targetPath, origUrl.origin);
+      }
+    } catch {}
+  }
+
+  // 3. Extraire depuis x-forwarded-host
+  const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
+  
+  if (forwardedHost && !forwardedHost.includes('172.') && !forwardedHost.includes('localhost') && !forwardedHost.includes('127.0.0.1')) {
+    return new URL(targetPath, `${forwardedProto}://${forwardedHost}`);
+  }
+  return new URL(targetPath, request.url);
+}
+
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // ── 1. Construire la réponse de base avec headers no-cache ─────────────────
@@ -54,8 +92,8 @@ export function middleware(request: NextRequest) {
     const tokenCookie = request.cookies.get('auth_token')?.value;
 
     if (!tokenCookie || isTokenExpired(tokenCookie)) {
-      // Redirige vers /login avec la raison et l'URL d'origine
-      const loginUrl = new URL('/login', request.url);
+      // Redirige vers /login avec la raison et l'URL d'origine en préservant le domaine public
+      const loginUrl = getPublicUrl(request, '/login');
       loginUrl.searchParams.set('reason', 'unauthorized');
       loginUrl.searchParams.set('returnTo', pathname);
       const redirectResponse = NextResponse.redirect(loginUrl);
@@ -73,7 +111,7 @@ export function middleware(request: NextRequest) {
   if (isPublic(pathname)) {
     const tokenCookie = request.cookies.get('auth_token')?.value;
     if (tokenCookie && !isTokenExpired(tokenCookie) && pathname === '/login') {
-      const dashboardUrl = new URL('/dashboard', request.url);
+      const dashboardUrl = getPublicUrl(request, '/dashboard');
       const redirectResponse = NextResponse.redirect(dashboardUrl);
       return addNoCacheHeaders(redirectResponse);
     }

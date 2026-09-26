@@ -67,13 +67,20 @@ export default function CalendarPage() {
 
   const fetchMeetings = () => {
     setIsLoading(true);
-    api.get<ApiMeeting[]>('/meetings')
+    api.get<any>('/meetings?limit=1000')
       .then((res) => {
-        const meetings = res.data || [];
+        const raw = res.data;
+        const meetings: ApiMeeting[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
 
         const mappedEvents = meetings
           .map((meeting) => {
-            const startValue = meeting.startTime ?? meeting.createdAt;
+            const startValue = meeting.startTime || meeting.createdAt;
+            if (!startValue) return null;
+
             const date = typeof startValue === 'number'
               ? new Date(startValue)
               : new Date(startValue);
@@ -91,7 +98,10 @@ export default function CalendarPage() {
 
         setEvents(mappedEvents);
       })
-      .catch(() => setEvents([]))
+      .catch((err) => {
+        console.error('Erreur chargement réunions calendrier:', err);
+        setEvents([]);
+      })
       .finally(() => setIsLoading(false));
   };
 
@@ -149,7 +159,8 @@ export default function CalendarPage() {
 
   const handleConnectOutlook = () => {
     if (user?.id) {
-      window.location.href = `http://localhost:3000/auth/microsoft-calendar?userId=${user.id}`;
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      window.location.href = `${apiUrl}/auth/microsoft-calendar?userId=${user.id}`;
     } else {
       toast.error('Erreur', 'Utilisateur non connecté.');
     }
@@ -267,13 +278,19 @@ export default function CalendarPage() {
                   return (
                     <div
                       key={`${weekIndex}-${dayIndex}`}
-                      onClick={() => canOpen && openDateMeetings(new Date(currentDate.getFullYear(), currentDate.getMonth(), day!))}
-                      className={`min-h-[96px] rounded-3xl p-3 text-left transition ${isToday ? 'ring-2 ring-blue-400 ring-offset-2 ring-offset-[#0f172a]' : ''}`}
+                      onClick={() => {
+                        if (!canOpen) return;
+                        if (dayEvents.length === 1) {
+                          router.push(`/meeting/${dayEvents[0].id}`);
+                        } else {
+                          openDateMeetings(new Date(currentDate.getFullYear(), currentDate.getMonth(), day!));
+                        }
+                      }}
+                      className={`min-h-[96px] rounded-3xl p-3 text-left transition ${isToday ? 'ring-2 ring-blue-400 ring-offset-2 ring-offset-[#0f172a]' : ''} ${canOpen ? 'hover:border-blue-500/40 cursor-pointer' : ''}`}
                       style={{
                         background: day ? 'var(--bg-card)' : 'rgba(15,23,42,0.4)',
                         border: day ? '1px solid var(--border-color)' : '1px solid transparent',
                         color: 'var(--text-main)',
-                        cursor: canOpen ? 'pointer' : 'default',
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -283,14 +300,33 @@ export default function CalendarPage() {
                         )}
                       </div>
                       {canOpen && (
-                        <p className="mt-1 text-[11px] text-blue-500">Voir {dayEvents.length} réunion{dayEvents.length > 1 ? 's' : ''}</p>
+                        <p className="mt-1 text-[11px] text-blue-500">
+                          {dayEvents.length} réunion{dayEvents.length > 1 ? 's' : ''}
+                        </p>
                       )}
                       {eventForDay && (
-                        <div className="mt-3 rounded-2xl px-2 py-2 text-[11px]" style={{ background: 'rgba(59,130,246,0.18)', color: '#93c5fd' }}>
-                          <p className="font-semibold truncate">{eventForDay.title}</p>
+                        <div 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.push(`/meeting/${eventForDay.id}`);
+                          }}
+                          className="mt-3 rounded-2xl px-2 py-2 text-[11px] hover:bg-blue-600/30 transition-all cursor-pointer group" 
+                          style={{ background: 'rgba(59,130,246,0.18)', color: '#93c5fd' }}
+                          title={`Accéder à la réunion : ${eventForDay.title}`}
+                        >
+                          <p className="font-semibold truncate group-hover:text-white transition-colors">{eventForDay.title}</p>
                           <p>{eventForDay.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
                           {dayEvents.length > 1 && (
-                            <p className="mt-1 text-[10px]" style={{ color: '#60a5fa' }}>+{dayEvents.length - 1} autre événement</p>
+                            <p 
+                              className="mt-1 text-[10px] hover:underline" 
+                              style={{ color: '#60a5fa' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openDateMeetings(new Date(currentDate.getFullYear(), currentDate.getMonth(), day!));
+                              }}
+                            >
+                              +{dayEvents.length - 1} autre réunion
+                            </p>
                           )}
                         </div>
                       )}
@@ -322,15 +358,21 @@ export default function CalendarPage() {
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Aucun événement prévu aujourd'hui.</p>
               )}
               {!isLoading && todayEvents.map((event) => (
-                <div key={event.id} className="rounded-3xl p-4" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)' }}>
+                <div 
+                  key={event.id} 
+                  onClick={() => router.push(`/meeting/${event.id}`)}
+                  className="rounded-3xl p-4 cursor-pointer hover:border-blue-500/50 hover:scale-[1.01] transition-all group" 
+                  style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)' }}
+                  title={`Ouvrir la réunion : ${event.title}`}
+                >
                   <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="font-semibold truncate" style={{ color: 'var(--text-main)' }}>{event.title}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold truncate group-hover:text-blue-400 transition-colors" style={{ color: 'var(--text-main)' }}>{event.title}</p>
                       <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
                         {event.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
+                    <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold shrink-0" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
                       <Users className="w-3 h-3" />
                       Réunion
                     </span>

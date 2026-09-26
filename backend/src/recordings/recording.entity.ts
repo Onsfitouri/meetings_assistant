@@ -62,7 +62,10 @@ export class Recording {
   @Column({ nullable: true })
   diarization: string;
 
-  @ManyToOne(() => Meeting, (meeting) => meeting.recording, { onDelete: 'CASCADE', nullable: true })
+  @ManyToOne(() => Meeting, (meeting) => meeting.recording, {
+    onDelete: 'CASCADE',
+    nullable: true,
+  })
   @JoinColumn({ name: 'meetingId' })
   meeting: Meeting;
 
