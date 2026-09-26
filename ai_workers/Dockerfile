@@ -4,12 +4,17 @@ FROM python:3.11-bullseye
 WORKDIR /app
 
 # 1. Installer les dépendances système (Audio + Compilation)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
-    libsndfile1 \
-    build-essential \
-    git \
-    && rm -rf /var/lib/apt/lists/*
+#    Retry 3 fois en cas d'échec réseau (exit code 100 dans buildx/WSL)
+RUN for i in 1 2 3; do \
+      apt-get update && \
+      apt-get install -y --no-install-recommends \
+        ffmpeg \
+        libsndfile1 \
+        build-essential \
+        git \
+      && rm -rf /var/lib/apt/lists/* && break \
+      || (echo "apt-get failed (attempt $i), retrying in 10s..." && sleep 10); \
+    done
 
 # 2. Mettre à jour pip
 RUN pip install --upgrade pip setuptools wheel

@@ -98,6 +98,7 @@ jobs:
         context: ./ai_workers
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:${{ github.ref_name }}
+        network: host
 
   # ── JOB 3 : Déploiement (après tous les builds) ───────────────────────────────
   deploy:
