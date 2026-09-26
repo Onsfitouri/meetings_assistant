@@ -52,6 +52,8 @@ jobs:
         context: ./backend
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:${{ github.ref_name }}
+        cache-from: type=gha,scope=backend
+        cache-to: type=gha,scope=backend,mode=max
 
   # ── JOB 2b : Build & Push Frontend (parallèle) ───────────────────────────────
   build-frontend:
@@ -75,6 +77,8 @@ jobs:
         context: ./frontend
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:${{ github.ref_name }}
+        cache-from: type=gha,scope=frontend
+        cache-to: type=gha,scope=frontend,mode=max
 
   # ── JOB 2c : Build & Push AI Worker (parallèle) ──────────────────────────────
   build-ai-worker:
@@ -85,20 +89,41 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
+      with:
+        fetch-depth: 2
+
+    - name: Check if ai_workers changed
+      id: ai_changed
+      run: |
+        if git diff --name-only HEAD~1 HEAD | grep -q "^ai_workers/"; then
+          echo "changed=true" >> $GITHUB_OUTPUT
+        else
+          echo "changed=false" >> $GITHUB_OUTPUT
+        fi
 
     - name: Login to Docker Hub
+      if: steps.ai_changed.outputs.changed == 'true'
       uses: docker/login-action@v2
       with:
         username: ${{ secrets.DOCKER_USERNAME }}
         password: ${{ secrets.DOCKER_PASSWORD }}
 
     - name: Build and push AI Worker
+      if: steps.ai_changed.outputs.changed == 'true'
       uses: docker/build-push-action@v4
       with:
         context: ./ai_workers
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:${{ github.ref_name }}
         network: host
+        provenance: false
+        sbom: false
+        cache-from: type=gha,scope=ai-worker
+        cache-to: type=gha,scope=ai-worker,mode=max
+
+    - name: Skip (no ai_workers changes)
+      if: steps.ai_changed.outputs.changed == 'false'
+      run: echo "✅ ai_workers/ unchanged — skipping rebuild (using existing Docker Hub image)"
 
   # ── JOB 3 : Déploiement (après tous les builds) ───────────────────────────────
   deploy:
