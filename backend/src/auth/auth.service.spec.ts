@@ -7,6 +7,13 @@ import { BruteForceService } from './brute-force.service';
 import { UnauthorizedException, HttpException } from '@nestjs/common';
 import { UserRole } from '../users/role.enum';
 
+// Mock bcrypt pour éviter le vrai hachage CPU-intensif (qui cause des timeouts en CI)
+jest.mock('bcryptjs', () => ({
+  hash: jest.fn().mockResolvedValue('$2b$10$mockedHashedPassword'),
+  compare: jest.fn(),
+}));
+import * as bcrypt from 'bcryptjs';
+
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 const mockUser = {
@@ -219,11 +226,13 @@ describe('AuthService', () => {
         mockUser,
         'oldPass',
       );
-      // Le nouveau mot de passe doit être hashé (ne doit pas être en clair)
+      // Vérifier que bcrypt.hash a bien été appelé avec le bon mot de passe
+      expect(bcrypt.hash).toHaveBeenCalledWith('newPass123!', 10);
+      // Le mot de passe sauvegardé ne doit pas être en clair
       const updateCall = mockUsersService.update.mock.calls[0];
       expect(updateCall[0]).toBe('user-uuid-1');
       expect(updateCall[1].password).not.toBe('newPass123!');
-      expect(updateCall[1].password).toMatch(/^\$2[ab]\$10\$/); // format bcrypt
+      expect(updateCall[1].password).toBe('$2b$10$mockedHashedPassword');
       expect(result).toEqual({ message: 'Password changed successfully' });
     });
 
