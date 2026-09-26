@@ -9,6 +9,7 @@ jobs:
   test:
     name: "🧪 Unit Tests"
     runs-on: self-hosted
+    timeout-minutes: 15
 
     steps:
     - name: Checkout code
@@ -34,6 +35,7 @@ jobs:
     name: "🐳 Build Backend"
     runs-on: self-hosted
     needs: test
+    timeout-minutes: 30
 
     steps:
     - name: Checkout code
@@ -57,6 +59,7 @@ jobs:
     name: "🐳 Build Frontend"
     runs-on: self-hosted
     needs: test
+    timeout-minutes: 30
 
     steps:
     - name: Checkout code
@@ -80,6 +83,7 @@ jobs:
     name: "🐳 Build AI Worker"
     runs-on: self-hosted
     needs: test
+    timeout-minutes: 30
 
     steps:
     - name: Checkout code
@@ -103,6 +107,7 @@ jobs:
     name: "🚀 Deploy"
     runs-on: self-hosted
     needs: [build-backend, build-frontend, build-ai-worker]
+    timeout-minutes: 15
 
     steps:
     - name: Checkout code
