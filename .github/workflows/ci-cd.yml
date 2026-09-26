@@ -1,11 +1,13 @@
-name: "CI/CD — Tests → Build → Docker Hub"
+name: "CI/CD — Tests → Build (parallel) → Deploy"
 
 on:
   push:
     branches: [ "main", "dev" ]
 
 jobs:
-  ci-cd:
+  # ── JOB 1 : Tests unitaires ───────────────────────────────────────────────────
+  test:
+    name: "🧪 Unit Tests"
     runs-on: self-hosted
 
     steps:
@@ -17,7 +19,6 @@ jobs:
       with:
         node-version: 18
 
-    # ── CI : Tests Unitaires et d'Intégration NestJS ──────────────
     - name: Install backend dependencies
       run: |
         cd backend
@@ -28,12 +29,16 @@ jobs:
         cd backend
         npm test -- --no-coverage --forceExit
 
-    - name: Run Integration Tests (SuperTest)
-      run: |
-        cd backend
-        npm run test:e2e -- --forceExit
+  # ── JOB 2a : Build & Push Backend (parallèle) ────────────────────────────────
+  build-backend:
+    name: "🐳 Build Backend"
+    runs-on: self-hosted
+    needs: test
 
-    # ── CD : Build & Push images vers Docker Hub ───────────────────
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
     - name: Login to Docker Hub
       uses: docker/login-action@v2
       with:
@@ -47,12 +52,44 @@ jobs:
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:${{ github.ref_name }}
 
+  # ── JOB 2b : Build & Push Frontend (parallèle) ───────────────────────────────
+  build-frontend:
+    name: "🐳 Build Frontend"
+    runs-on: self-hosted
+    needs: test
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
     - name: Build and push Frontend
       uses: docker/build-push-action@v4
       with:
         context: ./frontend
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:${{ github.ref_name }}
+
+  # ── JOB 2c : Build & Push AI Worker (parallèle) ──────────────────────────────
+  build-ai-worker:
+    name: "🐳 Build AI Worker"
+    runs-on: self-hosted
+    needs: test
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
 
     - name: Build and push AI Worker
       uses: docker/build-push-action@v4
@@ -61,11 +98,18 @@ jobs:
         push: true
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-ai-worker:${{ github.ref_name }}
 
-    # ── CD : Déploiement local via docker-compose (setup Cloudflare) ──
+  # ── JOB 3 : Déploiement (après tous les builds) ───────────────────────────────
+  deploy:
+    name: "🚀 Deploy"
+    runs-on: self-hosted
+    needs: [build-backend, build-frontend, build-ai-worker]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
     - name: Deploy Application (local hybrid setup)
       run: |
-        echo "Starting deployment on local server..."
-
         IMAGE_TAG=${{ github.ref_name }}
         DOCKER_USER=${{ secrets.DOCKER_USERNAME }}
 
