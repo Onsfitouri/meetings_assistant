@@ -17,6 +17,7 @@ import { Team } from '../src/teams/team.entity';
 import { Client } from '../src/clients/client.entity';
 import { ActivityLog } from '../src/activity-logs/activity-log.entity';
 import { AuthModule } from '../src/auth/auth.module';
+import { GoogleStrategy } from '../src/auth/google.strategy';
 import { MeetingsModule } from '../src/meetings/meetings.module';
 import { UsersModule } from '../src/users/users.module';
 import { ActivityLogsModule } from '../src/activity-logs/activity-logs.module';
@@ -101,6 +102,8 @@ describe('Meetings & Auth API (pg-mem In-Memory Database Integration)', () => {
     })
       .overrideProvider(DataSource)
       .useValue(dataSource)
+      .overrideProvider(GoogleStrategy)
+      .useValue({ validate: jest.fn() })   // ← mock : pas de vraies clés OAuth en CI
       .overrideProvider(MailerService)
       .useValue(mockMailerService)
       .overrideProvider(RecordingsService)
