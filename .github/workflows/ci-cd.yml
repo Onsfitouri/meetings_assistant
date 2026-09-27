@@ -54,8 +54,6 @@ jobs:
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-backend:${{ github.ref_name }}
         provenance: false
         sbom: false
-        cache-from: type=gha,scope=backend
-        cache-to: type=gha,scope=backend,mode=max
 
   # ── JOB 2b : Build & Push Frontend (parallèle) ───────────────────────────────
   build-frontend:
@@ -81,8 +79,6 @@ jobs:
         tags: ${{ secrets.DOCKER_USERNAME }}/pfe-frontend:${{ github.ref_name }}
         provenance: false
         sbom: false
-        cache-from: type=gha,scope=frontend
-        cache-to: type=gha,scope=frontend,mode=max
 
   # ── JOB 2c : Build & Push AI Worker (parallèle) ──────────────────────────────
   build-ai-worker:
@@ -122,8 +118,6 @@ jobs:
         network: host
         provenance: false
         sbom: false
-        cache-from: type=gha,scope=ai-worker
-        cache-to: type=gha,scope=ai-worker,mode=max
 
     - name: Skip (no ai_workers changes)
       if: steps.ai_changed.outputs.changed == 'false'
