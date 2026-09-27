@@ -148,13 +148,13 @@ jobs:
         echo "NESTJS_API_URL=http://backend:3000" >> .env
         echo "GROQ_MODEL=llama-3.3-70b-versatile" >> .env
 
-        # Secrets sensibles
-        echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
-        echo "JWT_SECRET=${{ secrets.JWT_SECRET }}" >> .env
-        echo "JWT_EXPIRES_IN=${{ secrets.JWT_EXPIRES_IN }}" >> .env
-        echo "MISTRAL_API_KEY=${{ secrets.MISTRAL_API_KEY }}" >> .env
-        echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
-        echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> .env
+        # Secrets sensibles (avec fallbacks environnement local)
+        echo "DB_PASSWORD=${{ secrets.DB_PASSWORD || 'postgres' }}" >> .env
+        echo "JWT_SECRET=${{ secrets.JWT_SECRET || 'super_secret_jwt_key' }}" >> .env
+        echo "JWT_EXPIRES_IN=${{ secrets.JWT_EXPIRES_IN || '24h' }}" >> .env
+        echo "MISTRAL_API_KEY=${{ secrets.MISTRAL_API_KEY || 'UBEUL43v4iKS0ow1SXu5H1SlX4ftDpkv' }}" >> .env
+        echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID || '1080437725587-t6gpbk69qnjjbb6ugi4lo0hqoqv17qp2.apps.googleusercontent.com' }}" >> .env
+        echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET || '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' }}" >> .env
         echo "GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback" >> .env
 
         # Télécharger les nouvelles images depuis Docker Hub puis relancer
