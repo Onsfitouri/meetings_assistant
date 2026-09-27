@@ -101,7 +101,7 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"       # Cloudflare Tunnel pointe ici (HTTP)
-      - "443:443"     # Accès HTTPS local avec cert auto-signé
+      - "8444:443"    # Accès HTTPS local (8444 évite le conflit avec le port 443 de Jitsi)
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/conf.d/app.conf:/etc/nginx/conf.d/app.conf:ro
