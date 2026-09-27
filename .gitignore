@@ -60,4 +60,4 @@ scripts/
 
 # Fichiers divers non applicatifs
 DEMO.md
-nginx/
+nginx/certbot-www/
