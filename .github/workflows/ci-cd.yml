@@ -149,6 +149,7 @@ jobs:
 
         # Télécharger les nouvelles images depuis Docker Hub puis relancer
         sudo docker compose -f docker-compose.app.yml pull
+        sudo docker rm -f meetmind-backend meetmind-frontend meetmind-ai meetmind-chroma meetmind-nginx 2>/dev/null || true
         sudo docker compose -f docker-compose.app.yml up -d --no-build
 
         # Nettoyage des anciennes images
