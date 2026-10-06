@@ -22,6 +22,7 @@ import {
   PaginatedResult,
   paginate,
 } from '../common/dto/pagination.dto';
+import { assertPasswordComplexity } from '../common/utils/password-validator';
 
 @Injectable()
 export class UsersService {
@@ -150,7 +151,11 @@ export class UsersService {
 
     // 1. Gestion du mot de passe
     if (data.password) {
-      data.password = await bcrypt.hash(data.password, 10);
+      const isAlreadyHashed = typeof data.password === 'string' && /^\$2[aby]\$\d{2}\$/.test(data.password);
+      if (!isAlreadyHashed) {
+        assertPasswordComplexity(data.password);
+        data.password = await bcrypt.hash(data.password, 10);
+      }
     }
 
     // 2. Gestion des relations
@@ -208,6 +213,7 @@ export class UsersService {
   }
 
   async setupAccount(token: string, password: string): Promise<void> {
+    assertPasswordComplexity(password);
     const user = await this.verifySetupToken(token);
 
     user.password = await bcrypt.hash(password, 10);

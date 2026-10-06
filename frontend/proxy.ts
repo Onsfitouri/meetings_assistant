@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 // Routes qui nécessitent une authentification
-const PROTECTED_PREFIXES = ['/dashboard', '/admin', '/meeting', '/profile', '/setup-account'];
+const PROTECTED_PREFIXES = ['/dashboard', '/admin', '/meeting', '/profile'];
 
 // Routes publiques (accessibles sans token)
 const PUBLIC_PATHS = ['/login', '/signup', '/auth'];

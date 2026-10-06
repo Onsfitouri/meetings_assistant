@@ -4,7 +4,7 @@ import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import { ActivityLogsService } from '../activity-logs/activity-logs.service';
 import { BruteForceService } from './brute-force.service';
-import { UnauthorizedException, HttpException } from '@nestjs/common';
+import { UnauthorizedException, HttpException, BadRequestException } from '@nestjs/common';
 import { UserRole } from '../users/role.enum';
 
 // Mock bcrypt pour éviter le vrai hachage CPU-intensif (qui cause des timeouts en CI)
@@ -100,21 +100,32 @@ describe('AuthService', () => {
   // ── register ───────────────────────────────────────────────────────────────
 
   describe('register()', () => {
-    it('should create a user and return a token', async () => {
+    it('should create a user and return a token when password is complex', async () => {
       mockUsersService.create.mockResolvedValue(mockUser);
 
       const result = await service.register({
         name: 'Ons Fitouri',
         email: 'ons@meetmind.io',
-        password: 'securePass123',
+        password: 'SecurePass123!',
       });
 
       expect(mockUsersService.create).toHaveBeenCalledWith({
         name: 'Ons Fitouri',
         email: 'ons@meetmind.io',
-        password: 'securePass123',
+        password: 'SecurePass123!',
       });
       expect(result.access_token).toBe('mock.jwt.token');
+    });
+
+    it('should throw BadRequestException when password is not complex enough', async () => {
+      await expect(
+        service.register({
+          name: 'Ons Fitouri',
+          email: 'ons@meetmind.io',
+          password: 'weak',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockUsersService.create).not.toHaveBeenCalled();
     });
   });
 
@@ -241,10 +252,18 @@ describe('AuthService', () => {
       mockUsersService.validatePassword.mockResolvedValue(false);
 
       await expect(
-        service.changePassword('user-uuid-1', 'wrongOld', 'newPass'),
+        service.changePassword('user-uuid-1', 'wrongOld', 'NewPass123!'),
       ).rejects.toThrow(UnauthorizedException);
 
       expect(mockUsersService.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when new password does not meet complexity', async () => {
+      await expect(
+        service.changePassword('user-uuid-1', 'oldPass', 'simple'),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(mockUsersService.findById).not.toHaveBeenCalled();
     });
   });
 });

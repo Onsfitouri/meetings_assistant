@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { X, Video, Upload, Link as LinkIcon, Loader2, ExternalLink, CalendarDays, RefreshCw } from 'lucide-react';
+import { X, Video, Upload, Link as LinkIcon, Loader2, ExternalLink } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
@@ -14,7 +14,7 @@ interface Props {
 
 export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props) {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'jitsi' | 'zoom' | 'zoom-calendar' | 'upload' | 'link'>('jitsi');
+  const [activeTab, setActiveTab] = useState<'jitsi' | 'zoom' | 'upload' | 'link'>('jitsi');
   const [zoomMeetingUrl, setZoomMeetingUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   
@@ -119,25 +119,6 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
     }
   };
 
-  const handleSyncZoomCalendar = async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.post('/integrations/zoom/sync');
-      const { created, updated, totalFetched } = res.data;
-      toast.success(
-        'Synchronisation réussie',
-        `${created} réunion(s) importée(s), ${updated} réunion(s) mise(s) à jour (${totalFetched} réunions trouvées).`
-      );
-      onSuccess(res.data);
-    } catch (e: any) {
-      console.error(e);
-      const msg = e?.response?.data?.message || "Impossible de synchroniser le calendrier Zoom.";
-      toast.error('Échec Sync', msg);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleJoinViaLink = async () => {
     if (!meetingLink) {
       toast.warning('Lien requis', 'Veuillez coller le lien de la réunion avant de continuer.');
@@ -190,9 +171,9 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-6 border-b flex justify-between items-center">
+        <div className="p-6 border-b flex justify-between items-center flex-shrink-0">
           <h2 className="text-xl font-bold text-gray-800">Nouvelle Réunion</h2>
           <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full">
             <X className="w-5 h-5"/>
@@ -200,16 +181,13 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b overflow-x-auto">
+        <div className="flex border-b overflow-x-auto flex-shrink-0">
             <button onClick={() => setActiveTab('jitsi')} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 whitespace-nowrap px-3 ${activeTab === 'jitsi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
                 <Video className="w-4 h-4"/> Jitsi
             </button>
             <button onClick={() => { setActiveTab('zoom'); setZoomMeetingUrl(null); }} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 whitespace-nowrap px-3 ${activeTab === 'zoom' ? 'border-blue-500 text-blue-500' : 'border-transparent text-gray-500'}`}>
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12c0 6.627-5.373 12-12 12S0 18.627 0 12 5.373 0 12 0s12 5.373 12 12zm-6.465-4.5H6.75A2.25 2.25 0 0 0 4.5 9.75v5.25a2.25 2.25 0 0 0 2.25 2.25h10.785a2.25 2.25 0 0 0 2.25-2.25V9.75a2.25 2.25 0 0 0-2.25-2.25zm2.715 7.5l-3.75-2.25v-1.5l3.75-2.25v6z"/></svg>
                 Zoom
-            </button>
-            <button onClick={() => { setActiveTab('zoom-calendar'); }} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 whitespace-nowrap px-3 ${activeTab === 'zoom-calendar' ? 'border-blue-500 text-blue-500' : 'border-transparent text-gray-500'}`}>
-                <CalendarDays className="w-4 h-4"/> Calendrier Zoom
             </button>
             <button onClick={() => setActiveTab('upload')} className={`flex-1 py-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 whitespace-nowrap px-3 ${activeTab === 'upload' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
                 <Upload className="w-4 h-4"/> Importer
@@ -219,8 +197,8 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
             </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 min-h-[250px]">
+        {/* Content with scrollbar */}
+        <div className="p-6 min-h-[250px] overflow-y-auto flex-1">
             
             {/* TAB: Jitsi */}
             {activeTab === 'jitsi' && (
@@ -438,28 +416,6 @@ export default function CreateMeetingModal({ isOpen, onClose, onSuccess }: Props
                             </button>
                         </>
                     )}
-                </div>
-            )}
-
-            {/* TAB: Zoom Calendar */}
-            {activeTab === 'zoom-calendar' && (
-                <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
-                    <p className="text-sm text-gray-500">Synchronisez votre calendrier Zoom pour importer vos réunions planifiées automatiquement.</p>
-                    <div className="bg-blue-50/50 rounded-xl p-4 border border-blue-100 flex items-start gap-3">
-                        <CalendarDays className="w-5 h-5 text-blue-500 mt-0.5" />
-                        <div className="space-y-1">
-                            <p className="text-sm font-semibold text-blue-900">Synchronisation automatique</p>
-                            <p className="text-xs text-blue-700">Cette action va chercher toutes les réunions planifiées associées à votre compte Zoom S2S et les ajouter à votre liste de réunions.</p>
-                        </div>
-                    </div>
-                    <button
-                        onClick={handleSyncZoomCalendar}
-                        disabled={isLoading}
-                        className="w-full py-2.5 bg-blue-500 text-white rounded-lg font-medium hover:bg-blue-600 disabled:opacity-50 flex items-center justify-center gap-2 transition"
-                    >
-                        {isLoading ? <Loader2 className="animate-spin w-4 h-4"/> : <RefreshCw className="w-4 h-4"/>}
-                        {isLoading ? 'Synchronisation en cours...' : 'Synchroniser les réunions Zoom'}
-                    </button>
                 </div>
             )}
 

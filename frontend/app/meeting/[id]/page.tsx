@@ -607,29 +607,50 @@ export default function MeetingPage() {
     }
   };
 
+  // Ref pour tracker le statut sans déclencher de re-render du useEffect
+  const meetingStatusRef = useRef<string | undefined>(undefined);
+  const recordingStatusRef = useRef<string | undefined>(undefined);
+
+  // Mettre à jour les refs quand meeting change
   useEffect(() => {
-    const fetchMeeting = () => {
-      if (user && id) {
+    meetingStatusRef.current = meeting?.status;
+    recordingStatusRef.current = meeting?.recording?.status;
+  }, [meeting?.status, meeting?.recording?.status]);
+
+  // Fetch initial de la réunion (une seule fois au montage / changement d'id ou user)
+  useEffect(() => {
+    if (user && id) {
+      api.get(`/meetings/${id}`)
+        .then(res => setMeeting(res.data))
+        .catch(err => {
+          console.error(err);
+          if (err.response?.status === 403) {
+            toast.error('Accès refusé', "Vous n'êtes pas autorisé à consulter cette réunion.");
+            setTimeout(() => router.push('/dashboard'), 1800);
+          }
+        })
+        .finally(() => setIsLoading(false));
+    }
+  }, [id, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Polling conditionnel (toutes les 5s) — utilise les refs pour éviter la boucle infinie
+  useEffect(() => {
+    if (!user || !id) return;
+
+    const interval = setInterval(() => {
+      const shouldPoll =
+        meetingStatusRef.current === 'in_progress' ||
+        recordingStatusRef.current === 'transcribing';
+
+      if (shouldPoll) {
         api.get(`/meetings/${id}`)
           .then(res => setMeeting(res.data))
-          .catch(err => {
-            console.error(err);
-            if (err.response?.status === 403) {
-              toast.error('Accès refusé', "Vous n'êtes pas autorisé à consulter cette réunion.");
-              setTimeout(() => router.push('/dashboard'), 1800);
-            }
-          })
-          .finally(() => setIsLoading(false));
-      }
-    };
-    fetchMeeting();
-    const interval = setInterval(() => {
-      if (meeting?.status === 'in_progress' || meeting?.recording?.status === 'transcribing') {
-        fetchMeeting();
+          .catch(err => console.error('Polling error:', err));
       }
     }, 5000);
+
     return () => clearInterval(interval);
-  }, [id, user, meeting?.status]);
+  }, [id, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     fetchMeetingNotes();
@@ -649,11 +670,13 @@ export default function MeetingPage() {
     fetchStreamUrl();
   }, [meeting?.recording?.id]);
 
+  const hasRecording = !!meeting?.recording;
+  const hasChatHistory = !!meeting?.chatHistory;
   useEffect(() => {
-    if (meeting && !meeting.recording && meeting.chatHistory) {
+    if (meeting && !hasRecording && hasChatHistory) {
       setActiveTab('chat');
     }
-  }, [meeting]);
+  }, [hasRecording, hasChatHistory]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const formatDuration = (seconds: number | undefined) => {
     if (!seconds) return '--:--';

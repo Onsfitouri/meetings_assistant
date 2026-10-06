@@ -61,28 +61,42 @@ export default function MeetingAssistant({ recordingId }: MeetingAssistantProps)
     }
   }, [chats]);
 
-  // Polling for pending chats
+  // Polling for pending chats — using a stable dependency to avoid infinite loop
+  const pendingChatIds = chats
+    .filter(c => c.status === 'pending')
+    .map(c => c.id)
+    .join(',');
+
   useEffect(() => {
-    const pendingChats = chats.filter(c => c.status === 'pending');
-    if (pendingChats.length === 0) return;
+    if (!pendingChatIds) return;
+
+    const ids = pendingChatIds.split(',');
 
     const interval = setInterval(async () => {
       try {
         const results = await Promise.all(
-          pendingChats.map(c => api.get(`/assistant/${c.id}`))
+          ids.map(chatId => api.get(`/assistant/${chatId}`))
         );
         
-        setChats(prev => prev.map(chat => {
-          const updated = results.find(r => r.data.id === chat.id);
-          return updated ? updated.data : chat;
-        }));
+        setChats(prev => {
+          let hasDiff = false;
+          const next = prev.map(chat => {
+            const updated = results.find(r => r.data.id === chat.id);
+            if (updated && (chat.status !== updated.data.status || chat.answer !== updated.data.answer)) {
+              hasDiff = true;
+              return updated.data;
+            }
+            return chat;
+          });
+          return hasDiff ? next : prev; // Retourner la même ref si rien n'a changé
+        });
       } catch (err) {
         console.error("Polling error", err);
       }
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [chats]);
+  }, [pendingChatIds]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

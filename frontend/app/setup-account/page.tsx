@@ -5,6 +5,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { Lock, CheckCircle2, ShieldCheck, Zap, Rocket } from 'lucide-react';
 import { useToast, ToastContainer } from '@/components/ui/Toast';
+import PasswordStrength from '@/components/ui/PasswordStrength';
+import { evaluatePasswordStrength } from '@/lib/passwordValidation';
 
 const inputStyle: React.CSSProperties = {
   width: '100%', padding: '12px 16px', border: '1.5px solid #e2e8f0',
@@ -49,8 +51,9 @@ function SetupAccountContent() {
       toast.error('Erreur', 'Les mots de passe ne correspondent pas.');
       return;
     }
-    if (password.length < 8) {
-      toast.error('Erreur', 'Le mot de passe doit contenir au moins 8 caractères.');
+    const { isValid } = evaluatePasswordStrength(password);
+    if (!isValid) {
+      toast.error('Mot de passe trop simple', 'Le mot de passe doit comporter au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.');
       return;
     }
 
@@ -163,6 +166,7 @@ function SetupAccountContent() {
                     <Lock size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                     <input className="inp" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required style={{ ...inputStyle, paddingLeft: 44 }} />
                   </div>
+                  <PasswordStrength password={password} />
                 </div>
 
                 <div>
@@ -173,16 +177,13 @@ function SetupAccountContent() {
                   </div>
                 </div>
 
-                <p style={{ fontSize: 12, color: '#94a3b8', margin: '0 0 8px' }}>
-                  * Minimum 8 caractères, incluant des lettres et des chiffres.
-                </p>
-
-                <button type="submit" disabled={saving} style={{ 
+                <button type="submit" disabled={saving || !evaluatePasswordStrength(password).isValid || password !== confirmPassword} style={{ 
                   marginTop: 12, padding: '14px', borderRadius: 14, 
                   background: 'linear-gradient(135deg, #6366f1, #4f46e5)', 
                   color: '#fff', border: 'none', fontWeight: 700, fontSize: 15,
-                  cursor: 'pointer', boxShadow: '0 10px 25px rgba(99, 102, 241, 0.25)',
-                  transition: 'all 0.2s', opacity: saving ? 0.7 : 1
+                  cursor: (saving || !evaluatePasswordStrength(password).isValid || password !== confirmPassword) ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 10px 25px rgba(99, 102, 241, 0.25)',
+                  transition: 'all 0.2s', opacity: (saving || !evaluatePasswordStrength(password).isValid || password !== confirmPassword) ? 0.6 : 1
                 }}>
                   {saving ? 'Configuration...' : 'Finaliser mon compte'}
                 </button>

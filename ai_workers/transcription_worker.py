@@ -20,6 +20,8 @@ if root_env.is_file():
     root_values = dotenv_values(root_env)
     if root_values.get('MISTRAL_API_KEY'):
         os.environ['MISTRAL_API_KEY'] = root_values['MISTRAL_API_KEY']
+    if root_values.get('GROQ_API_KEY'):
+        os.environ['GROQ_API_KEY'] = root_values['GROQ_API_KEY']
 
 # Compteur de jobs uniques pour Redis
 _job_counter = 0
@@ -43,6 +45,7 @@ minio_client = Minio(
 
 NESTJS_API_URL = os.getenv('NESTJS_API_URL')
 MISTRAL_API_KEY = os.getenv('MISTRAL_API_KEY')
+GROQ_API_KEY = os.getenv('GROQ_API_KEY')
 TRANSCRIPTION_MODEL = os.getenv('MISTRAL_TRANSCRIPTION_MODEL', 'voxtral-mini-latest')
 CONSOLIDATE_SPEAKERS = os.getenv('MISTRAL_CONSOLIDATE_SPEAKERS', 'false').lower() == 'true'
 NAME_SPEAKERS = os.getenv('MISTRAL_SPEAKER_NAMING_ENABLED', 'true').lower() == 'true'
@@ -56,122 +59,267 @@ mistral_client = Mistral(
     timeout_ms=1800000 # 1 800 000 ms = 30 minutes (pour fichiers volumineux)
 )
 
+groq_client = None
+if GROQ_API_KEY:
+    try:
+        from groq import Groq
+        groq_client = Groq(api_key=GROQ_API_KEY)
+    except Exception as e:
+        print(f"Warning: Groq client init failed: {e}")
+
 import subprocess
 
+
+def _call_mistral_with_retry(model, messages, max_retries=3, **kwargs):
+    """Appelle Mistral chat.complete avec retry automatique sur les erreurs 429."""
+    for attempt in range(max_retries):
+        try:
+            return mistral_client.chat.complete(
+                model=model,
+                messages=messages,
+                **kwargs
+            )
+        except Exception as e:
+            error_str = str(e)
+            is_rate_limit = '429' in error_str or 'rate_limit' in error_str.lower()
+            if is_rate_limit and attempt < max_retries - 1:
+                wait_time = 15 * (attempt + 1)
+                print(f"  ⏳ Rate limit Mistral (429) — attente de {wait_time}s avant retry ({attempt + 1}/{max_retries})...")
+                time.sleep(wait_time)
+            else:
+                raise
+
+
+def _call_llm_json(prompt: str, system_prompt: str = None) -> dict:
+    """Appelle un LLM pour obtenir un objet JSON valide.
+    Utilise Groq en priorité (instantané <2s, quota séparé de Voxtral).
+    Bascule automatiquement sur Mistral si Groq est indisponible.
+    """
+    if system_prompt is None:
+        system_prompt = (
+            "Tu es un expert en analyse linguistique et diarisation de réunions. "
+            "Tu réponds UNIQUEMENT en format JSON valide, sans texte additionnel."
+        )
+
+    # 1. Tenter Groq d'abord si configuré
+    if groq_client:
+        candidates = [
+            os.getenv('GROQ_JUDGE_MODEL', 'qwen/qwen3.8-27b'),
+            'qwen/qwen3.8-27b',
+            'openai/gpt-oss-120b',
+            'openai/gpt-oss-20b',
+            'allam-2-7b'
+        ]
+        seen = set()
+        models = [m for m in candidates if m and not (m in seen or seen.add(m))]
+        for model_name in models:
+            try:
+                response = groq_client.chat.completions.create(
+                    model=model_name,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.1,
+                    response_format={"type": "json_object"}
+                )
+                text = response.choices[0].message.content.strip()
+                return json.loads(text)
+            except Exception as e:
+                err_str = str(e).lower()
+                if '404' in err_str or 'model_not_found' in err_str:
+                    continue
+                print(f"  [Groq {model_name}] échec: {e}")
+
+    # 2. Repli sur Mistral
+    try:
+        consolidation_model = os.getenv('MISTRAL_CONSOLIDATION_MODEL', 'mistral-small-latest')
+        response = _call_mistral_with_retry(
+            model=consolidation_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt}
+            ],
+            response_format={"type": "json_object"},
+            temperature=0.1
+        )
+        text = response.choices[0].message.content.strip()
+        return json.loads(text)
+    except Exception as e:
+        print(f"  [Mistral] échec LLM: {e}")
+        return {}
+
+
+def _find_temporal_overlaps(segments):
+    """Détecte les paires de speakers qui parlent en même temps → ne peuvent PAS être la même personne."""
+    from collections import defaultdict
+    speaker_intervals = defaultdict(list)
+    for seg in segments:
+        speaker_intervals[seg['speaker']].append((seg['start'], seg['end']))
+
+    cannot_merge = set()
+    speakers = list(speaker_intervals.keys())
+    for i in range(len(speakers)):
+        for j in range(i + 1, len(speakers)):
+            sp_a, sp_b = speakers[i], speakers[j]
+            for (a_start, a_end) in speaker_intervals[sp_a]:
+                for (b_start, b_end) in speaker_intervals[sp_b]:
+                    overlap = min(a_end, b_end) - max(a_start, b_start)
+                    if overlap > 0.5:
+                        cannot_merge.add((min(sp_a, sp_b), max(sp_a, sp_b)))
+                        break
+                else:
+                    continue
+                break
+    return cannot_merge
+
+
 def consolidate_speakers(segments):
-    """Utilise Mistral Large pour fusionner les locuteurs qui sont en réalité la même personne."""
+    """Fusionne les locuteurs éphémères/dupliqués avec analyse temporelle et garde de sécurité."""
     if not segments:
         return {}
 
-    # On prend un échantillon (max 120 segments) pour l'analyse
-    sample_text = "\n".join([f"[{s['speaker']}]: {s['text']}" for s in segments[:120]])
-    
-    prompt = f"""
-    Analyse cette transcription de réunion. Il peut s'agir d'une réunion multilingue (ex: Anglais et Arabe alternés).
-    Identifie si plusieurs identifiants de locuteurs (speaker_1, speaker_2, etc.) appartiennent en réalité à la même personne.
-    ATTENTION CRITIQUE : Il est très fréquent que l'algorithme audio crée un "nouveau" locuteur lorsqu'une personne change de langue (passe de l'anglais à l'arabe par exemple).
-    Base-toi sur le contexte, les noms cités, le flux de la conversation et les traductions pour fusionner ces voix.
+    from collections import defaultdict
+    counts = defaultdict(int)
+    durations = defaultdict(float)
+    for s in segments:
+        counts[s['speaker']] += 1
+        durations[s['speaker']] += (s.get('end', 0) - s.get('start', 0))
 
-    Transcription :
-    {sample_text}
-
-    Réponds UNIQUEMENT avec un dictionnaire JSON de mapping au format : {{"speaker_doublon": "speaker_principal"}}.
-    Exemple : {{"speaker_4": "speaker_3"}} signifie que speaker_4 est la même personne que speaker_3.
-    Si aucune fusion n'est nécessaire, réponds {{}}.
-    """
-
-    try:
-        response = mistral_client.chat.complete(
-            model=os.getenv('MISTRAL_LLM_MODEL', 'ministral-8b-latest'),
-            messages=[{"role": "user", "content": prompt}],
-            response_format={"type": "json_object"}
-        )
-        mapping = json.loads(response.choices[0].message.content)
-        if mapping:
-            print(f"Intelligence Artificielle : Fusion des locuteurs détectée : {mapping}")
-        return mapping
-    except Exception as e:
-        print(f"Note: Échec de la consolidation intelligente (pas grave) : {e}")
+    unique_speakers = sorted(counts.keys())
+    if len(unique_speakers) <= 2:
         return {}
+
+    # Détecter les paires en chevauchement temporel audio
+    cannot_merge = _find_temporal_overlaps(segments)
+
+    # Séparer locuteurs réguliers vs locuteurs mineurs/éphémères
+    major_speakers = [sp for sp in unique_speakers if counts[sp] > 3 or durations[sp] >= 20.0]
+    minor_speakers = [sp for sp in unique_speakers if sp not in major_speakers]
+
+    mapping = {}
+
+    if minor_speakers and major_speakers:
+        minor_contexts = []
+        for i, s in enumerate(segments):
+            if s['speaker'] in minor_speakers:
+                prev_ctx = f"[{segments[i-1]['speaker']}]: {segments[i-1]['text']}" if i > 0 else ""
+                curr_ctx = f"==> [{s['speaker']}]: {s['text']}"
+                next_ctx = f"[{segments[i+1]['speaker']}]: {segments[i+1]['text']}" if i < len(segments)-1 else ""
+                minor_contexts.append(
+                    f"Intervention {s['speaker']} ({s.get('start',0):.1f}s-{s.get('end',0):.1f}s):\n"
+                    f"  {prev_ctx}\n  {curr_ctx}\n  {next_ctx}"
+                )
+
+        prompt = f"""Tu es un expert en diarisation de réunions professionnelles.
+L'analyse acoustique a identifié {len(major_speakers)} participants majeurs actifs : {major_speakers}.
+Ces participants majeurs sont TOUS DES PERSONNES DISTINCTES. Ne les fusionne JAMAIS entre eux.
+
+Cependant, les identifiants suivants {minor_speakers} sont des locuteurs éphémères (1 ou 2 phrases courtes) qui sont en réalité l'un des participants majeurs parlant brièvement.
+
+Voici les contextes où ces locuteurs mineurs interviennent :
+{chr(10).join(minor_contexts[:30])}
+
+RÈGLES :
+1. Pour chaque locuteur de {minor_speakers}, détermine à quel locuteur majeur ({major_speakers}) il correspond le plus probablement selon le dialogue.
+2. Si un locuteur mineur est un vrai participant séparé ou impossible à rattacher avec certitude, ne l'inclus pas.
+3. Réponds UNIQUEMENT avec un JSON de mapping : {{ "locuteur_mineur": "locuteur_majeur" }}.
+Exemple : {{ "speaker_7": "speaker_3" }}
+"""
+        raw_map = _call_llm_json(prompt)
+        if isinstance(raw_map, dict):
+            mapping.update(raw_map)
+
+    # Filtrer et valider le mapping
+    valid_mapping = {}
+    for dup, principal in mapping.items():
+        if dup not in unique_speakers or principal not in unique_speakers or dup == principal:
+            continue
+        pair = (min(dup, principal), max(dup, principal))
+        if pair in cannot_merge:
+            print(f"  ⚠ Fusion {dup}→{principal} REJETÉE (chevauchement audio)")
+            continue
+        valid_mapping[dup] = principal
+
+    # Garde de sécurité : préserver au moins 50% des locuteurs
+    remaining_count = len(set(unique_speakers) - set(valid_mapping.keys()))
+    min_allowed = max(2, len(unique_speakers) // 2)
+    if remaining_count < min_allowed:
+        print(f"  ⚠ Garde de sécurité: mapping réduirait trop les speakers ({remaining_count} < {min_allowed}). Annulé.")
+        return {}
+
+    if valid_mapping:
+        print(f"Intelligence Artificielle : Fusion des locuteurs détectée : {valid_mapping}")
+        print(f"  Speakers: {len(unique_speakers)} → {remaining_count}")
+    return valid_mapping
+
 
 def identify_speaker_names(segments):
-    """Map speaker IDs only when that speaker explicitly introduces themself."""
-    speaker_samples = {}
-    for segment in segments:
-        speaker = segment.get('speaker')
-        text = segment.get('text', '').strip()
-        if speaker and text:
-            samples = speaker_samples.setdefault(speaker, [])
-            if len(samples) < 5:
-                samples.append(text)
-
-    if not speaker_samples:
+    """Identifie les noms réels des speakers par auto-présentation ET interpellation croisée."""
+    if not segments:
         return {}
 
-    sample_text = "\n".join(
-        f"[{speaker}]: {text}"
-        for speaker, texts in speaker_samples.items()
-        for text in texts
+    unique_speakers = list(dict.fromkeys(s['speaker'] for s in segments))
+    if not unique_speakers:
+        return {}
+
+    conversation_flow = "\n".join(
+        f"[{s['speaker']}]: {s['text']}"
+        for s in segments[:130]
     )
-    prompt = f"""
-    Identifie les locuteurs qui donnent explicitement leur propre nom dans leurs
-    propres paroles (exemples : « je m'appelle Nadia », « my name is Nadia »,
-    ou « اسمي نادية »). N'utilise pas un nom cité par un autre locuteur ou déduit
-    du contexte. Pour chaque nom, renvoie une citation exacte d'un segment de ce
-    même locuteur qui établit explicitement son identité.
 
-    Segments :
-    {sample_text}
+    prompt = f"""Tu es un expert en analyse de réunions professionnelles.
+Identifie le NOM ou PRÉNOM RÉEL de chaque participant ({unique_speakers}) à partir de la transcription.
 
-    Réponds uniquement avec un objet JSON au format
-    {{"speaker_1": {{"name": "Nadia Benali", "evidence": "Je m'appelle Nadia Benali"}}}}.
-    Réponds {{}} si aucun nom n'est établi avec certitude.
-    """
+MÉTHODES D'IDENTIFICATION :
+1. AUTO-PRÉSENTATION : Le participant annonce son nom ("I'm Rita", "Hi, I'm Jason Somerville", "I'm Julian Geddes", "Je m'appelle Marc").
+2. INTERPELLATION CROISÉE : Un participant s'adresse directement à un autre ("Rita, what do you think?", "Lucy, can you explain?", "Frank, explain...").
+3. CONVERSATION : Les rôles et responsabilités abordés au fil de la discussion.
 
-    try:
-        response = mistral_client.chat.complete(
-            model=os.getenv('MISTRAL_LLM_MODEL', 'ministral-8b-latest'),
-            messages=[{"role": "user", "content": prompt}],
-            response_format={"type": "json_object"}
-        )
-        proposed_names = json.loads(response.choices[0].message.content)
-        if not isinstance(proposed_names, dict):
-            return {}
+RÈGLES IMPORTANTES :
+- N'attribue un nom QUE si tu as une preuve claire dans les paroles échangées.
+- Chaque participant doit avoir un nom UNIQUE (aucun doublon de nom).
+- Ne confonds pas les personnes absentes ou excusées avec les personnes qui parlent.
+- Privilégie le prénom ou Prénom Nom (ex: "Rita", "Julian Geddes", "Jason Somerville").
+- Réponds UNIQUEMENT avec un JSON strict : {{ "speaker_X": "Nom" }}.
 
-        self_introduction = re.compile(
-            r"\b(?:je\s+m['’]appelle|mon\s+nom\s+est|moi\s*,?\s*c['’]est|"
-            r"my\s+name\s+is|i\s+am|i['’]m)\b|(?:اسمي|أنا\s+اسمي)",
-            re.IGNORECASE,
-        )
-        names = {}
-        for speaker, candidate in proposed_names.items():
-            if speaker not in speaker_samples or not isinstance(candidate, dict):
-                continue
-            name = candidate.get('name')
-            evidence = candidate.get('evidence')
-            if not isinstance(name, str) or not isinstance(evidence, str):
-                continue
-            name = name.strip()
-            evidence = evidence.strip()
-            source_text = speaker_samples[speaker]
-            if not any(evidence.casefold() in text.casefold() for text in source_text):
-                continue
-            normalized_evidence = re.sub(r'[^\w\s]', ' ', evidence.casefold())
-            normalized_evidence = re.sub(r'\s+', ' ', normalized_evidence).strip()
-            normalized_name = re.sub(r'[^\w\s]', ' ', name.casefold()).strip()
-            if (
-                name
-                and len(name) <= 100
-                and name.casefold() != speaker.casefold()
-                and self_introduction.search(evidence)
-                and normalized_name
-                and f" {normalized_name} " in f" {normalized_evidence} "
-            ):
-                names[speaker] = name
-        return names
-    except Exception as e:
-        print(f"Note: Impossible d'identifier les noms des locuteurs : {e}")
+TRANSCRIPTION :
+{conversation_flow}
+"""
+
+    raw_names = _call_llm_json(prompt)
+    if not isinstance(raw_names, dict) or not raw_names:
         return {}
+
+    full_text = " ".join(s.get('text', '') for s in segments)
+    validated_names = {}
+    used_names = set()
+
+    for sp in unique_speakers:
+        val = raw_names.get(sp)
+        if not val:
+            continue
+        name = val.get('name', '') if isinstance(val, dict) else str(val)
+        name = name.strip()
+        if not name or name.casefold() == sp.casefold() or len(name) > 60:
+            continue
+
+        first_name = name.split()[0]
+        # Vérification par regex mot entier dans la transcription
+        if not re.search(rf"\b{re.escape(first_name)}\b", full_text, re.IGNORECASE):
+            print(f"  Note: Nom '{name}' ignoré pour {sp} (non retrouvé dans la transcription)")
+            continue
+
+        if first_name.casefold() in used_names:
+            print(f"  Note: Nom '{name}' déjà attribué, ignoré pour {sp}")
+            continue
+
+        validated_names[sp] = name
+        used_names.add(first_name.casefold())
+        print(f"  ✓ {sp} → '{name}'")
+
+    return validated_names
+
 
 def convert_audio_for_mistral(input_path: str, output_path: str):
     """Compresse l'audio pour accélérer l'upload vers Mistral."""
@@ -307,6 +455,9 @@ def process_job(job_data):
         # Preserve short speech turns; attendee lists are not reliable audio speaker labels.
         final_segments = enriched_segments
         print(f"Speakers after segment merging: {len(set(s['speaker'] for s in final_segments))}")
+
+        # Léger délai avant le post-traitement IA
+        time.sleep(1)
 
         # Text-only identity guesses can merge distinct voices, so keep them opt-in.
         if CONSOLIDATE_SPEAKERS:

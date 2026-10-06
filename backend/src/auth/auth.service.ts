@@ -15,6 +15,7 @@ import {
   ActivityStatus,
 } from '../activity-logs/activity-log.entity';
 import { BruteForceService } from './brute-force.service';
+import { assertPasswordComplexity } from '../common/utils/password-validator';
 
 @Injectable()
 export class AuthService {
@@ -31,6 +32,7 @@ export class AuthService {
     password: string;
     role?: UserRole;
   }) {
+    assertPasswordComplexity(data.password);
     const user = await this.usersService.create(data);
     return this.generateToken(user);
   }
@@ -168,6 +170,7 @@ export class AuthService {
     oldPassword: string,
     newPassword: string,
   ) {
+    assertPasswordComplexity(newPassword);
     const user = await this.usersService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 

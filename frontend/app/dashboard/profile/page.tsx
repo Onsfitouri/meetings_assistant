@@ -16,6 +16,8 @@ import {
   AlertCircle,
   X,
 } from 'lucide-react';
+import PasswordStrength from '@/components/ui/PasswordStrength';
+import { evaluatePasswordStrength } from '@/lib/passwordValidation';
 
 export default function ProfilePage() {
   const [user, setUser] = useState<any>(null);
@@ -45,6 +47,11 @@ export default function ProfilePage() {
       showToast('error', 'Les nouveaux mots de passe ne correspondent pas.');
       return;
     }
+    const { isValid } = evaluatePasswordStrength(pwdForm.newPassword);
+    if (!isValid) {
+      showToast('error', 'Le mot de passe doit comporter au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.');
+      return;
+    }
     setLoading(true);
     try {
       await api.post('/auth/change-password', {
@@ -54,8 +61,9 @@ export default function ProfilePage() {
       showToast('success', 'Mot de passe modifié avec succès !');
       setPwdForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
       setShowPasswordModal(false);
-    } catch {
-      showToast('error', 'Erreur : vérifiez votre ancien mot de passe.');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Erreur : vérifiez votre ancien mot de passe.';
+      showToast('error', msg);
     } finally {
       setLoading(false);
     }
@@ -266,6 +274,7 @@ export default function ProfilePage() {
                     {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                <PasswordStrength password={pwdForm.newPassword} />
               </div>
 
               {/* Confirm password */}
@@ -301,7 +310,7 @@ export default function ProfilePage() {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={loading}
+                  disabled={loading || !evaluatePasswordStrength(pwdForm.newPassword).isValid || pwdForm.newPassword !== pwdForm.confirmPassword}
                   style={{ flex: 1, justifyContent: 'center' }}
                 >
                   {loading ? (

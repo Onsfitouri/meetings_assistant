@@ -97,15 +97,21 @@ export default function AssistantPage() {
     }
   }, [chats, hasLoadedInitial]);
 
-  // Polling for pending chats with change detection
+  // Polling for pending chats — stable dependency to avoid re-creating interval
+  const pendingChatIds = chats
+    .filter(c => c.status === 'pending')
+    .map(c => c.id)
+    .join(',');
+
   useEffect(() => {
-    const pendingChats = chats.filter(c => c.status === 'pending');
-    if (pendingChats.length === 0) return;
+    if (!pendingChatIds) return;
+
+    const ids = pendingChatIds.split(',');
 
     const interval = setInterval(async () => {
       try {
         const results = await Promise.all(
-          pendingChats.map(c => api.get(`/assistant/${c.id}`))
+          ids.map(chatId => api.get(`/assistant/${chatId}`))
         );
         
         setChats(prev => {
@@ -126,7 +132,7 @@ export default function AssistantPage() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [chats]);
+  }, [pendingChatIds]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
